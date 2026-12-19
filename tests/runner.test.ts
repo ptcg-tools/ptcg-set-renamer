@@ -319,10 +319,12 @@ describe("runRenamer (real local CPU OCR on prompt/testset)", () => {
     const dir = await makeTempDir();
     const samples = [
       "001.webp",
+      "003.webp",
       "004.png",
       "015.webp",
       "018.webp",
       "020.webp",
+      "021.webp",
       "025.webp",
       "028.png",
       "029.webp",
@@ -346,10 +348,12 @@ describe("runRenamer (real local CPU OCR on prompt/testset)", () => {
       const byFile = new Map(report.files.map((f) => [f.originalFile, f]));
 
       expect(byFile.get("001.webp")).toMatchObject({ set_code: "M5", card_number: "003", needs_review: false });
+      expect(byFile.get("003.webp")).toMatchObject({ set_code: "M5", card_number: "014", needs_review: false });
       expect(byFile.get("004.png")).toMatchObject({ set_code: "M5", card_number: "026", needs_review: false });
       expect(byFile.get("015.webp")).toMatchObject({ set_code: "M6a", card_number: "165", needs_review: false });
       expect(byFile.get("018.webp")).toMatchObject({ set_code: "M6a", card_number: "WAT", needs_review: false });
       expect(byFile.get("020.webp")).toMatchObject({ set_code: "M6a", card_number: "PSY", needs_review: false });
+      expect(byFile.get("021.webp")).toMatchObject({ set_code: "M6a", card_number: "FIG", needs_review: false });
       expect(byFile.get("025.webp")).toMatchObject({ set_code: "M6a", card_number: "128", needs_review: false });
       expect(byFile.get("028.png")).toMatchObject({ set_code: "MTK", card_number: "018", needs_review: false });
       expect(byFile.get("029.webp")?.needs_review).toBe(true);

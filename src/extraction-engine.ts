@@ -1,4 +1,4 @@
-import { PaddleOcrService, V5_EN_SERVER_MODEL } from "ppu-paddle-ocr";
+import { PaddleOcrService, V6_SMALL_MODEL } from "ppu-paddle-ocr";
 import sharp from "sharp";
 import type { CropBox, ExtractionEngine, PreparedCrop, RawExtraction } from "./types.ts";
 import {
@@ -86,7 +86,7 @@ export class LocalCpuOcrEngine implements ExtractionEngine {
         process.env.OMP_NUM_THREADS = "2";
       }
       this.initPromise = (async () => {
-        const svc = new PaddleOcrService({ model: V5_EN_SERVER_MODEL });
+        const svc = new PaddleOcrService({ model: V6_SMALL_MODEL });
         await svc.initialize();
         this.service = svc;
       })();
@@ -135,9 +135,10 @@ export class LocalCpuOcrEngine implements ExtractionEngine {
       return Math.abs(cy - anchorCenterY) <= Math.max(anchor.height * 0.9, 24);
     });
 
-    // 1. Identify set_code token overlapping the anchor dark box.
+    // 1. Identify set_code token overlapping the anchor dark box (ignore wide merged tokens that spill into card_number).
     const setCandidates = sameRow
       .filter((t) => horizontalOverlap(t.box, anchor) > Math.min(t.box.width, anchor.width) * 0.3)
+      .filter((t) => t.box.x + t.box.width <= anchor.x + anchor.width * 1.45)
       .sort((a, b) => a.box.x - b.box.x);
 
     let setCode = "";
@@ -175,35 +176,43 @@ export class LocalCpuOcrEngine implements ExtractionEngine {
       width: number,
       height: number,
       minWidth: number,
-      normalizeContrast = false,
+      grayscale = false,
     ): Promise<Uint8Array> => {
       let pipeline = sharp(crop.imageBuffer).extract({ left, top, width, height });
-      if (normalizeContrast) {
-        pipeline = pipeline.normalize();
+      if (grayscale) {
+        pipeline = pipeline.grayscale();
       }
-      const subBuf = await pipeline.png().toBuffer();
+      const subBuf = await pipeline
+        .extend({ top: 32, bottom: 32, left: 32, right: 32, extendWith: "copy" })
+        .png()
+        .toBuffer();
       return new Bun.Image(subBuf)
-        .resize(Math.max(width * 2, minWidth), Math.max(height * 2, 96), { filter: "lanczos3" })
+        .resize(Math.max(width * 2, minWidth), undefined, { filter: "lanczos3" })
         .png()
         .bytes();
     };
 
     if (!setCode || setConf < CONFIDENCE_THRESHOLD) {
-      const leftWidth = Math.max(10, Math.round(anchor.width * 0.73));
       const padX = Math.round(anchor.width * 0.06);
       const padY = Math.round(anchor.height * 0.14);
       const lx = Math.max(0, anchor.x - padX);
       const ly = Math.max(0, anchor.y - padY);
-      const lw = Math.min(crop.width - lx, leftWidth + padX);
+      const lw = Math.min(crop.width - lx, Math.round(anchor.width * 1.08) + padX * 2);
       const lh = Math.min(crop.height - ly, anchor.height + padY * 2);
 
       if (lw > 8 && lh > 8) {
-        const upscaled = await extractUpscaledSubcrop(lx, ly, lw, lh, 160);
-        const subRes = await this.runRecognize(upscaled);
-        const subCode = normalizeSetCode(subRes.rawText);
-        if (isValidSetCode(subCode) && (subRes.tokens[0]?.confidence ?? 0) >= setConf) {
-          setCode = subCode;
-          setConf = subRes.tokens[0]?.confidence ?? setConf;
+        for (const useGrayscale of [false, true]) {
+          const upscaled = await extractUpscaledSubcrop(lx, ly, lw, lh, 240, useGrayscale);
+          const subRes = await this.runRecognize(upscaled);
+          const subCode = cleanSetCodeToken(subRes.rawText);
+          const subConf = subRes.tokens[0]?.confidence ?? 0;
+          if (isValidSetCode(subCode) && subConf >= setConf) {
+            setCode = subCode;
+            setConf = subConf;
+          }
+          if (setCode && setConf >= CONFIDENCE_THRESHOLD) {
+            break;
+          }
         }
       }
     }
