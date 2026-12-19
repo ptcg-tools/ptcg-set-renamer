@@ -32,10 +32,10 @@ function verticalCenter(box: CropBox): number {
 
 function extractFractionOrEnergy(text: string): string | null {
   // Prefer explicit fraction like "018/023", "128/103-SAR", "003/081 C", also handle O->0 inside digits.
-  const fracMatch = text.match(/([0-9Oo]{1,4})\s*\/\s*([0-9Oo]{1,4})/);
+  const fracMatch = text.match(/([0-9Oo]{3})\s*\/\s*([0-9Oo]{3})/);
   if (fracMatch?.[1]) {
     const fixed = fracMatch[1].replace(/[Oo]/g, "0");
-    if (/^\d{1,4}$/.test(fixed)) {
+    if (/^\d{3}$/.test(fixed)) {
       return fixed;
     }
   }

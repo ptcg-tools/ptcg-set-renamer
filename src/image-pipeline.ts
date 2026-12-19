@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import type { CropBox, ExtractionEngine, ExtractionResult, ExtractionStage, PreparedCrop } from "./types.ts";
-import { finalizeExtraction } from "./validation.ts";
+import { finalizeExtraction, isValidCardNumber, isValidSetCode, normalizeCardNumber, normalizeSetCode } from "./validation.ts";
 
 export interface AnchorCandidate {
   box: CropBox;
@@ -12,6 +12,7 @@ export interface ExtractCardOptions {
 }
 
 const PRIMARY_BOTTOM_LEFT_RATIO = { y: 0.87, width: 0.5, height: 0.115 } as const;
+export const DOUBLE_CARD_CONFIDENCE_CAP = 0.4;
 
 function clampBox(box: CropBox, maxWidth: number, maxHeight: number): CropBox {
   const x = Math.max(0, Math.min(Math.floor(box.x), maxWidth - 1));
@@ -108,12 +109,13 @@ export function detectDarkBoxAnchors(
     }
   }
 
-  // Test two dark thresholds: 40 isolates pure-black set_code boxes on dark/teal cards (e.g. Dark type);
-  // 62 catches slightly compressed/glared dark boxes on bright or holo cards.
+  // Test multiple dark thresholds: 40 isolates pure-black set_code boxes on dark/teal cards;
+  // 62 catches slightly compressed/glared dark boxes on bright or holo cards;
+  // 100 and 135 catch tinted/washed-out boxes on bright FUR holo cards.
   const candidates: AnchorCandidate[] = [];
   const stack: number[] = [];
 
-  for (const darkThreshold of [40, 62]) {
+  for (const darkThreshold of [40, 62, 100, 135]) {
     const isDark = new Uint8Array(dw * dh);
     for (let i = 0; i < lum.length; i++) {
       isDark[i] = (lum[i] ?? 255) < darkThreshold ? 1 : 0;
@@ -245,12 +247,14 @@ export function detectDarkBoxAnchors(
         const avgBorder = borderSum / Math.max(1, borderSamples);
         const contrastBonus = Math.min(1, avgBorder / 180);
 
-        // Prefer ideal aspect ratio (~2.0) and strong text transitions.
+        // Prefer ideal aspect ratio (~2.0), strong text transitions, and darker boxes.
         const aspectScore = 1 - Math.min(1, Math.abs(aspect - 2.0) / 1.6);
+        const darknessPenalty = darkThreshold > 62 ? 0.12 : 0;
         const score =
           aspectScore * 0.35 +
           Math.min(1, transitionDensity / 0.25) * 0.4 +
-          contrastBonus * 0.25;
+          contrastBonus * 0.25 -
+          darknessPenalty;
 
         const box: CropBox = {
           x: offsetX + minX * stride,
@@ -381,6 +385,57 @@ function bottomLeftPrimaryBox(width: number, height: number): CropBox {
   );
 }
 
+async function hasSecondValidSetCodeBox(
+  imageInput: string | Uint8Array,
+  fullWidth: number,
+  fullHeight: number,
+  matchedAnchor: AnchorCandidate,
+  rotationDeg: number,
+  engine: ExtractionEngine,
+): Promise<boolean> {
+  // Scan the horizontal strip to the right/left of the matched anchor at matching height/row
+  // (catches side-by-side double cards without scanning full card artwork on single cards).
+  const stripY = Math.max(0, matchedAnchor.box.y - Math.round(matchedAnchor.box.height * 1.2));
+  const stripH = Math.min(fullHeight - stripY, Math.round(matchedAnchor.box.height * 3.4));
+  if (stripH < 12) {
+    return false;
+  }
+
+  const stripBox = clampBox({ x: 0, y: stripY, width: fullWidth, height: stripH }, fullWidth, fullHeight);
+  const stripRaw = await getRawRgba(imageInput, stripBox);
+  const candidates = detectDarkBoxAnchors(
+    stripRaw.data,
+    stripRaw.width,
+    stripRaw.height,
+    fullWidth,
+    fullHeight,
+    stripBox.x,
+    stripBox.y,
+  );
+
+  const twins = candidates
+    .filter((c) => !isSameRegion(c.box, matchedAnchor.box))
+    .filter((c) => Math.abs(c.box.x - matchedAnchor.box.x) >= fullWidth * 0.25)
+    .filter((c) => {
+      const wRatio = c.box.width / Math.max(1, matchedAnchor.box.width);
+      const hRatio = c.box.height / Math.max(1, matchedAnchor.box.height);
+      return wRatio >= 0.55 && wRatio <= 1.65 && hRatio >= 0.55 && hRatio <= 1.65;
+    })
+    .slice(0, 2);
+
+  for (const twin of twins) {
+    const { crop } = await buildAnchoredCrop(imageInput, fullWidth, fullHeight, twin, rotationDeg, "fallback");
+    const raw = await engine.extract(crop);
+    const setCode = normalizeSetCode(raw.set_code);
+    const cardNumber = normalizeCardNumber(raw.card_number);
+    if (!raw.anchorAmbiguous && isValidSetCode(setCode) && isValidCardNumber(cardNumber) && raw.confidence >= 0.5) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export async function extractCardFields(
   filePath: string,
   engine: ExtractionEngine,
@@ -395,10 +450,28 @@ export async function extractCardFields(
     crop: PreparedCrop,
     reportedBox: CropBox,
     rotationDeg: number,
+    twinCheck?: { input: string | Uint8Array; width: number; height: number; anchor: AnchorCandidate },
   ): Promise<ExtractionResult | undefined> => {
     const raw = await engine.extract(crop);
     const result = finalizeExtraction(raw, reportedBox, rotationDeg);
     if (!result.needs_review) {
+      if (
+        twinCheck &&
+        (await hasSecondValidSetCodeBox(
+          twinCheck.input,
+          twinCheck.width,
+          twinCheck.height,
+          twinCheck.anchor,
+          rotationDeg,
+          engine,
+        ))
+      ) {
+        return {
+          ...result,
+          confidence: Math.min(result.confidence, DOUBLE_CARD_CONFIDENCE_CAP),
+          needs_review: true,
+        };
+      }
       return result;
     }
     if (!bestResult || result.confidence > bestResult.confidence) {
@@ -435,7 +508,12 @@ export async function extractCardFields(
         0,
         "primary",
       );
-      const accepted = await tryCandidate(crop, box, 0);
+      const accepted = await tryCandidate(crop, box, 0, {
+        input: filePath,
+        width: origWidth,
+        height: origHeight,
+        anchor,
+      });
       if (accepted) return accepted;
     }
   } else {
@@ -472,7 +550,12 @@ export async function extractCardFields(
       0,
       "fallback",
     );
-    const accepted = await tryCandidate(crop, box, 0);
+    const accepted = await tryCandidate(crop, box, 0, {
+      input: filePath,
+      width: origWidth,
+      height: origHeight,
+      anchor,
+    });
     if (accepted) return accepted;
   }
 
@@ -496,7 +579,12 @@ export async function extractCardFields(
           "fallback",
         );
         const mappedBox = toRotatedOriginBox(box, origWidth, origHeight, rotDeg);
-        const accepted = await tryCandidate(crop, mappedBox, rotDeg);
+        const accepted = await tryCandidate(crop, mappedBox, rotDeg, {
+          input: rotatedBytes,
+          width: rotW,
+          height: rotH,
+          anchor,
+        });
         if (accepted) return accepted;
       }
     } else {

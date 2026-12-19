@@ -1,0 +1,620 @@
+{
+  "createdAt": "2026-12-19T21:25:21.648Z",
+  "files": [
+    {
+      "originalFile": "001.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "003",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9664051905274391,
+      "needs_review": false
+    },
+    {
+      "originalFile": "002.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "009",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9701098932160271,
+      "needs_review": false
+    },
+    {
+      "originalFile": "003.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "014",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9402599467171563,
+      "needs_review": false
+    },
+    {
+      "originalFile": "004.png",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "026",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9978058040142059,
+      "needs_review": false
+    },
+    {
+      "originalFile": "005.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "030",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9780899435281754,
+      "needs_review": false
+    },
+    {
+      "originalFile": "006.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "041",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9378384243358265,
+      "needs_review": false
+    },
+    {
+      "originalFile": "007.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "047",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9189875274896622,
+      "needs_review": false
+    },
+    {
+      "originalFile": "008.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "098",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9295008948871067,
+      "needs_review": false
+    },
+    {
+      "originalFile": "009.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "107",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9863362312316895,
+      "needs_review": false
+    },
+    {
+      "originalFile": "010.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "111",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9928483565648397,
+      "needs_review": false
+    },
+    {
+      "originalFile": "011.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "113",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9622865001360575,
+      "needs_review": false
+    },
+    {
+      "originalFile": "012.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "116",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9320952733357747,
+      "needs_review": false
+    },
+    {
+      "originalFile": "013.webp",
+      "renamedTo": null,
+      "set_code": "M5",
+      "card_number": "118",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9732711950937907,
+      "needs_review": false
+    },
+    {
+      "originalFile": "014.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "163",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9378685593605042,
+      "needs_review": false
+    },
+    {
+      "originalFile": "015.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "165",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9668812101537531,
+      "needs_review": false
+    },
+    {
+      "originalFile": "016.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "GRA",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.8734885901212692,
+      "needs_review": false
+    },
+    {
+      "originalFile": "017.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "FIR",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9665358364582062,
+      "needs_review": false
+    },
+    {
+      "originalFile": "018.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "WAT",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9789791256189346,
+      "needs_review": false
+    },
+    {
+      "originalFile": "019.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "LIG",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.8717479597438466,
+      "needs_review": false
+    },
+    {
+      "originalFile": "020.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "PSY",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9760410388310751,
+      "needs_review": false
+    },
+    {
+      "originalFile": "021.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "FIG",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9631561040878296,
+      "needs_review": false
+    },
+    {
+      "originalFile": "022.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "DAR",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9505465477705002,
+      "needs_review": false
+    },
+    {
+      "originalFile": "023.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "MET",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.8694591820240021,
+      "needs_review": false
+    },
+    {
+      "originalFile": "024.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "119",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9642738262812297,
+      "needs_review": false
+    },
+    {
+      "originalFile": "025.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "128",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.8931786179542541,
+      "needs_review": false
+    },
+    {
+      "originalFile": "026.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "129",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9726264216005802,
+      "needs_review": false
+    },
+    {
+      "originalFile": "027.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "131",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9550469219684601,
+      "needs_review": false
+    },
+    {
+      "originalFile": "028.png",
+      "renamedTo": null,
+      "set_code": "MTK",
+      "card_number": "018",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9635280420382818,
+      "needs_review": false
+    },
+    {
+      "originalFile": "029.webp",
+      "renamedTo": null,
+      "set_code": "",
+      "card_number": "",
+      "crop_box": {
+        "x": 0,
+        "y": 1054,
+        "width": 434,
+        "height": 139
+      },
+      "rotation_deg": 0,
+      "confidence": 0,
+      "needs_review": true
+    },
+    {
+      "originalFile": "030.webp",
+      "renamedTo": null,
+      "set_code": "",
+      "card_number": "",
+      "crop_box": {
+        "x": 0,
+        "y": 1054,
+        "width": 434,
+        "height": 139
+      },
+      "rotation_deg": 0,
+      "confidence": 0,
+      "needs_review": true
+    },
+    {
+      "originalFile": "031.webp",
+      "renamedTo": null,
+      "set_code": "",
+      "card_number": "",
+      "crop_box": {
+        "x": 315,
+        "y": 469,
+        "width": 192,
+        "height": 34
+      },
+      "rotation_deg": 0,
+      "confidence": 0,
+      "needs_review": true
+    },
+    {
+      "originalFile": "032.webp",
+      "renamedTo": null,
+      "set_code": "M6",
+      "card_number": "",
+      "crop_box": {
+        "x": 31,
+        "y": 492,
+        "width": 192,
+        "height": 38
+      },
+      "rotation_deg": 0,
+      "confidence": 0,
+      "needs_review": true
+    },
+    {
+      "originalFile": "033.webp",
+      "renamedTo": null,
+      "set_code": "6F",
+      "card_number": "076",
+      "crop_box": {
+        "x": 414,
+        "y": 495,
+        "width": 139,
+        "height": 24
+      },
+      "rotation_deg": 0,
+      "confidence": 0.8408682612996352,
+      "needs_review": true
+    },
+    {
+      "originalFile": "034.webp",
+      "renamedTo": null,
+      "set_code": "M6",
+      "card_number": "077",
+      "crop_box": {
+        "x": 53,
+        "y": 783,
+        "width": 182,
+        "height": 28
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9042829160506909,
+      "needs_review": false
+    },
+    {
+      "originalFile": "035.webp",
+      "renamedTo": null,
+      "set_code": "M6",
+      "card_number": "078",
+      "crop_box": {
+        "x": 53,
+        "y": 783,
+        "width": 182,
+        "height": 28
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9649423488548824,
+      "needs_review": false
+    },
+    {
+      "originalFile": "036.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "107",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9911206960678101,
+      "needs_review": false
+    },
+    {
+      "originalFile": "037.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "125",
+      "crop_box": {
+        "x": 77,
+        "y": 1132,
+        "width": 257,
+        "height": 40
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9415311296780904,
+      "needs_review": false
+    },
+    {
+      "originalFile": "038.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "134",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.8501509739594026,
+      "needs_review": false
+    },
+    {
+      "originalFile": "039.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "135",
+      "crop_box": {
+        "x": 77,
+        "y": 1131,
+        "width": 257,
+        "height": 44
+      },
+      "rotation_deg": 0,
+      "confidence": 0.9692217667897542,
+      "needs_review": false
+    },
+    {
+      "originalFile": "040.webp",
+      "renamedTo": null,
+      "set_code": "",
+      "card_number": "",
+      "crop_box": {
+        "x": 0,
+        "y": 1054,
+        "width": 434,
+        "height": 139
+      },
+      "rotation_deg": 0,
+      "confidence": 0,
+      "needs_review": true
+    },
+    {
+      "originalFile": "041.webp",
+      "renamedTo": null,
+      "set_code": "M6a",
+      "card_number": "157",
+      "crop_box": {
+        "x": 1134,
+        "y": 526,
+        "width": 40,
+        "height": 268
+      },
+      "rotation_deg": 90,
+      "confidence": 0.9410521864891053,
+      "needs_review": false
+    }
+  ]
+}

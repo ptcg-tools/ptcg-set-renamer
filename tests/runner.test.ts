@@ -49,7 +49,10 @@ describe("runRenamer (dry-run & normalization)", () => {
       rename: false,
       concurrency: 1,
       silent: true,
-      engine: fakeEngine(() => {
+      engine: fakeEngine((crop) => {
+        if (crop.stage !== "primary") {
+          return { set_code: "", card_number: "", confidence: 0, anchorAmbiguous: true };
+        }
         const order = ["001.webp", "020.webp", "028.png"];
         const key = order[seen.size] ?? "028.png";
         seen.set(key, 1);
@@ -312,6 +315,35 @@ describe("runRenamer (rotation & non-corner fallback)", () => {
       needs_review: false,
     });
   });
+
+  test("caps confidence and flags needs_review when two valid set_code boxes are detected (double card)", async () => {
+    const dir = await makeTempDir();
+    const cardA = await readFile(join(TESTSET_DIR, "001.webp"));
+    const cardB = await readFile(join(TESTSET_DIR, "002.webp"));
+    await sharp({
+      create: { width: 1736, height: 1212, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } },
+    })
+      .composite([
+        { input: cardA, left: 0, top: 0 },
+        { input: cardB, left: 868, top: 0 },
+      ])
+      .png()
+      .toFile(join(dir, "double.png"));
+
+    const report = await runRenamer({
+      inputFolder: dir,
+      silent: true,
+      engine: fakeEngine((crop) => {
+        if (crop.anchorDetected) {
+          return { set_code: "M5", card_number: "003/081", confidence: 0.97 };
+        }
+        return { set_code: "", card_number: "", confidence: 0, anchorAmbiguous: true };
+      }),
+    });
+
+    expect(report.files[0]?.needs_review).toBe(true);
+    expect(report.files[0]?.confidence).toBeLessThanOrEqual(0.4);
+  });
 });
 
 describe("runRenamer (real local CPU OCR on prompt/testset)", () => {
@@ -329,6 +361,17 @@ describe("runRenamer (real local CPU OCR on prompt/testset)", () => {
       "028.png",
       "029.webp",
       "030.webp",
+      "031.webp",
+      "032.webp",
+      "033.webp",
+      "034.webp",
+      "035.webp",
+      "036.webp",
+      "037.webp",
+      "038.webp",
+      "039.webp",
+      "040.webp",
+      "041.webp",
     ];
     for (const s of samples) {
       await copyFile(join(TESTSET_DIR, s), join(dir, s));
@@ -358,6 +401,22 @@ describe("runRenamer (real local CPU OCR on prompt/testset)", () => {
       expect(byFile.get("028.png")).toMatchObject({ set_code: "MTK", card_number: "018", needs_review: false });
       expect(byFile.get("029.webp")?.needs_review).toBe(true);
       expect(byFile.get("030.webp")?.needs_review).toBe(true);
+      for (const dbl of ["031.webp", "032.webp", "033.webp", "040.webp"]) {
+        expect(byFile.get(dbl)?.needs_review).toBe(true);
+        expect(byFile.get(dbl)?.confidence ?? 1).toBeLessThan(0.85);
+      }
+      expect(byFile.get("034.webp")).toMatchObject({ set_code: "M6", card_number: "077", needs_review: false });
+      expect(byFile.get("035.webp")).toMatchObject({ set_code: "M6", card_number: "078", needs_review: false });
+      expect(byFile.get("036.webp")).toMatchObject({ set_code: "M6a", card_number: "107", needs_review: false });
+      expect(byFile.get("037.webp")).toMatchObject({ set_code: "M6a", card_number: "125", needs_review: false });
+      expect(byFile.get("038.webp")).toMatchObject({ set_code: "M6a", card_number: "134", needs_review: false });
+      expect(byFile.get("039.webp")).toMatchObject({ set_code: "M6a", card_number: "135", needs_review: false });
+      expect(byFile.get("041.webp")).toMatchObject({
+        set_code: "M6a",
+        card_number: "157",
+        rotation_deg: 90,
+        needs_review: false,
+      });
       expect(byFile.get("rot90_001.webp")).toMatchObject({
         set_code: "M5",
         card_number: "003",

@@ -34,7 +34,7 @@ bun run build       # Bundle to dist/ptcg-set-renamer.js
 
 - `<inputFolder>` (required): directory containing card images (non-recursive).
 - `--rename`: renames files to `{set_code}-{card_number}.{extension}` only when `needs_review` is `false`. Existing targets and in-batch collisions are never overwritten; colliding files keep their original name and are flagged `needs_review: true`.
-- `--scan-all`: processes files that already match `^[A-Za-z0-9]{2,6}-(\d{1,4}|GRA|FIR|WAT|LIG|PSY|FIG|DAR|MET)\.[^.]+$`. Without `--scan-all`, those files are skipped and recorded with `"renamedTo": null`.
+- `--scan-all`: processes files that already match `^[A-Za-z0-9]{2,6}-(\d{3}|GRA|FIR|WAT|LIG|PSY|FIG|DAR|MET)\.[^.]+$`. Without `--scan-all`, those files are skipped and recorded with `"renamedTo": null`.
 - Supported extensions (case-insensitive): `.png`, `.jpg`, `.jpeg`, `.webp`.
 
 ### Extraction Engine Configuration
@@ -94,7 +94,7 @@ Each run writes `<inputFolder>/renamer-report.json`:
 
 Cards are not assumed to keep footer labels in the bottom-left corner or upright orientation. The dark/black rounded `set_code` box acts as the primary visual anchor:
 
-1. **Dark-box anchor detection (`detectDarkBoxAnchors`)**: scans downsampled raw RGBA luminance with two thresholds (`40` to isolate pure-black boxes on dark/teal cards, `62` to handle glare or compression on bright/holo cards). Connected components are filtered by relative width/height, aspect ratio (`1.25–3.6`), dark fill ratio, bright interior text pixels and edge transitions, and border contrast.
+1. **Dark-box anchor detection (`detectDarkBoxAnchors`)**: scans downsampled raw RGBA luminance with four thresholds (`40` to isolate pure-black boxes on dark/teal cards, `62` to handle glare or compression on bright/holo cards, and `100`/`135` with a `0.12` score penalty to catch tinted or washed-out boxes on bright FUR holos while still preferring pure-black boxes). Connected components are filtered by relative width/height, aspect ratio (`1.25–3.6`), dark fill ratio, bright interior text pixels and edge transitions, and border contrast.
 2. **Stage 1 — Primary pass**: crops the bottom-left proportional region (`x: 0–50%`, `y: 87–98.5%`), searches for dark-box anchors, and builds a tightened reading-order crop covering the dark box and the region immediately to its right. Up to 3 candidate anchors are tried; if no pixel anchor is found, the full primary region is still passed to the engine.
 3. **Stage 2 — Fallback pass**: runs if Stage 1 fails validation, misses the anchor, or triggers `needs_review`. It expands the anchor search across the entire card at `0°` (skipping regions already tried), then tests `90°`, `180°`, and `270°` clockwise rotations via `Bun.Image.rotate()`. Accepted crop coordinates are mapped back to the original image space and recorded alongside `rotation_deg`.
 
@@ -104,8 +104,8 @@ Cards are not assumed to keep footer labels in the bottom-left corner or upright
 - **Tight sub-crop retries**: if `set_code` or `card_number` is missing or below `CONFIDENCE_THRESHOLD` (`0.85`), the engine extracts tight sub-crops with `32px` edge-replicated padding (`extendWith: "copy"`) and aspect-preserving upscaling—trying RGB then grayscale around the full dark box (`1.08×` anchor width) for `set_code`, and grayscale on right-of-anchor windows (`1.15×` then `2.5×` anchor width) for `card_number`. The main pass stays RGB because chromatic contrast improves OCR accuracy on colored holo cards.
 - **Validation & `needs_review` rules (`src/validation.ts`)**:
   - `set_code`: must match `^[A-Za-z0-9]{2,6}$` (preserving exact card casing, e.g., `M5`, `M6a`, `MTK`).
-  - `card_number`: numeric fractions with a numeric denominator (e.g., `018/023`, `128/103-SAR`) are reduced to the numerator (`018`, `128`), and must match `^\d{1,4}$` or be one of `GRA`, `FIR`, `WAT`, `LIG`, `PSY`, `FIG`, `DAR`, `MET`.
-  - `needs_review` is set to `true` when validation fails, `confidence < 0.85`, the anchor is missing or ambiguous, or a rename collision occurs.
+  - `card_number`: numeric fractions with a 3-digit zero-padded numerator and denominator (e.g., `018/023`, `128/103-SAR`) are reduced to the numerator (`018`, `128`), and must match `^\d{3}$` or be one of `GRA`, `FIR`, `WAT`, `LIG`, `PSY`, `FIG`, `DAR`, `MET`.
+  - `needs_review` is set to `true` when validation fails, `confidence < 0.85`, the anchor is missing or ambiguous, a second valid `set_code` box is detected on the same row (double card — caps confidence at `0.4`), or a rename collision occurs.
 
 ### Concurrency & Safe Renaming
 

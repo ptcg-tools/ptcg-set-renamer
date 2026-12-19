@@ -6,7 +6,7 @@ import { ENERGY_CODES, type CliOptions } from "./types.ts";
 export const SUPPORTED_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 
 export const ALREADY_NAMED_REGEX = new RegExp(
-  `^[A-Za-z0-9]{2,6}-(\\d{1,4}|${ENERGY_CODES.join("|")})\\.[^.]+$`,
+  `^[A-Za-z0-9]{2,6}-(\\d{3}|${ENERGY_CODES.join("|")})\\.[^.]+$`,
 );
 
 export function parseCliArgs(argv: string[]): CliOptions {

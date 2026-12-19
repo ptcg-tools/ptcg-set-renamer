@@ -67,8 +67,8 @@ describe("discoverInputFiles", () => {
     const alreadyNamed = [
       "M5-003.webp",
       "M6a-165.PNG",
-      "MTK-18.jpg",
-      "SV12-1234.jpeg",
+      "MTK-018.jpg",
+      "SV12-123.jpeg",
       "M6a-GRA.webp",
       "M6a-FIR.webp",
       "M6a-WAT.webp",
@@ -80,10 +80,11 @@ describe("discoverInputFiles", () => {
     ];
     const shouldProcess = [
       "001.webp",
+      "MTK-18.jpg",
       "M6a-XYZ.webp",
       "A-001.webp",
       "ABCDEFG-001.webp",
-      "M6a-12345.webp",
+      "M6a-1234.webp",
       "M6a-fig.webp",
     ];
     for (const f of [...alreadyNamed, ...shouldProcess]) {
