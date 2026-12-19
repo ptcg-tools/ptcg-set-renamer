@@ -1,9 +1,14 @@
 import { PaddleOcrService, V5_EN_SERVER_MODEL } from "ppu-paddle-ocr";
 import sharp from "sharp";
-import { ENERGY_CODES, type CropBox, type ExtractionEngine, type PreparedCrop, type RawExtraction } from "./types.ts";
-import { isValidCardNumber, isValidSetCode, normalizeCardNumber, normalizeSetCode } from "./validation.ts";
-
-const ENERGY_SET = new Set<string>(ENERGY_CODES);
+import type { CropBox, ExtractionEngine, PreparedCrop, RawExtraction } from "./types.ts";
+import {
+  CONFIDENCE_THRESHOLD,
+  ENERGY_CODE_SET,
+  isValidCardNumber,
+  isValidSetCode,
+  normalizeCardNumber,
+  normalizeSetCode,
+} from "./validation.ts";
 
 interface OcrToken {
   text: string;
@@ -40,7 +45,7 @@ function extractFractionOrEnergy(text: string): string | null {
     .split(/\s+/)
     .filter(Boolean);
   for (const tok of tokens) {
-    if (ENERGY_SET.has(tok)) {
+    if (ENERGY_CODE_SET.has(tok)) {
       return tok;
     }
   }
@@ -164,7 +169,26 @@ export class LocalCpuOcrEngine implements ExtractionEngine {
     }
 
     // Fallback tight crop for set_code or card_number if full anchored OCR missed or had low confidence.
-    if (!setCode || setConf < 0.85) {
+    const extractUpscaledSubcrop = async (
+      left: number,
+      top: number,
+      width: number,
+      height: number,
+      minWidth: number,
+      normalizeContrast = false,
+    ): Promise<Uint8Array> => {
+      let pipeline = sharp(crop.imageBuffer).extract({ left, top, width, height });
+      if (normalizeContrast) {
+        pipeline = pipeline.normalize();
+      }
+      const subBuf = await pipeline.png().toBuffer();
+      return new Bun.Image(subBuf)
+        .resize(Math.max(width * 2, minWidth), Math.max(height * 2, 96), { filter: "lanczos3" })
+        .png()
+        .bytes();
+    };
+
+    if (!setCode || setConf < CONFIDENCE_THRESHOLD) {
       const leftWidth = Math.max(10, Math.round(anchor.width * 0.73));
       const padX = Math.round(anchor.width * 0.06);
       const padY = Math.round(anchor.height * 0.14);
@@ -174,16 +198,9 @@ export class LocalCpuOcrEngine implements ExtractionEngine {
       const lh = Math.min(crop.height - ly, anchor.height + padY * 2);
 
       if (lw > 8 && lh > 8) {
-        const subBuf = await sharp(crop.imageBuffer)
-          .extract({ left: lx, top: ly, width: lw, height: lh })
-          .png()
-          .toBuffer();
-        const upscaled = await new Bun.Image(subBuf)
-          .resize(Math.max(lw * 2, 160), Math.max(lh * 2, 96), { filter: "lanczos3" })
-          .png()
-          .bytes();
+        const upscaled = await extractUpscaledSubcrop(lx, ly, lw, lh, 160);
         const subRes = await this.runRecognize(upscaled);
-        const subCode = normalizeSetCode(subRes.rawText.replace(/[^A-Za-z0-9]+/g, ""));
+        const subCode = normalizeSetCode(subRes.rawText);
         if (isValidSetCode(subCode) && (subRes.tokens[0]?.confidence ?? 0) >= setConf) {
           setCode = subCode;
           setConf = subRes.tokens[0]?.confidence ?? setConf;
@@ -191,7 +208,7 @@ export class LocalCpuOcrEngine implements ExtractionEngine {
       }
     }
 
-    if (!cardNumber || numConf < 0.85) {
+    if (!cardNumber || numConf < CONFIDENCE_THRESHOLD) {
       const rx = Math.max(0, Math.min(crop.width - 1, Math.round(anchor.x + anchor.width + 2)));
       const ry = Math.max(0, anchor.y - Math.round(anchor.height * 0.2));
       const rh = Math.max(1, Math.min(crop.height - ry, Math.round(anchor.height * 1.45)));
@@ -203,15 +220,7 @@ export class LocalCpuOcrEngine implements ExtractionEngine {
         if (rw <= 16 || rh <= 8) {
           continue;
         }
-        const subBuf = await sharp(crop.imageBuffer)
-          .extract({ left: rx, top: ry, width: rw, height: rh })
-          .normalize()
-          .png()
-          .toBuffer();
-        const upscaled = await new Bun.Image(subBuf)
-          .resize(Math.max(rw * 2, 320), Math.max(rh * 2, 96), { filter: "lanczos3" })
-          .png()
-          .bytes();
+        const upscaled = await extractUpscaledSubcrop(rx, ry, rw, rh, 320, true);
         const subRes = await this.runRecognize(upscaled);
         for (const tok of subRes.tokens.sort((a, b) => a.box.x - b.box.x)) {
           const extracted = extractFractionOrEnergy(tok.text);
@@ -221,7 +230,7 @@ export class LocalCpuOcrEngine implements ExtractionEngine {
             break;
           }
         }
-        if (cardNumber && numConf >= 0.85) {
+        if (cardNumber && numConf >= CONFIDENCE_THRESHOLD) {
           break;
         }
       }

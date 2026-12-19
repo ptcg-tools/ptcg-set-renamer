@@ -18,6 +18,8 @@ export const ENERGY_CODES = [
 
 export type EnergyCode = (typeof ENERGY_CODES)[number];
 
+export type ExtractionStage = "primary" | "fallback";
+
 export interface CliOptions {
   inputFolder: string;
   rename: boolean;
@@ -51,7 +53,7 @@ export interface PreparedCrop {
   /** Rotation already applied to make this crop upright. */
   rotationDeg: number;
   /** Pass label for diagnostics/testing. */
-  stage: "primary" | "fallback";
+  stage: ExtractionStage;
 }
 
 export interface RawExtraction {

@@ -4,7 +4,7 @@ export const SET_CODE_REGEX = /^[A-Za-z0-9]{2,6}$/;
 export const NUMERIC_CARD_REGEX = /^\d{1,4}$/;
 export const CONFIDENCE_THRESHOLD = 0.85;
 
-const ENERGY_SET = new Set<string>(ENERGY_CODES);
+export const ENERGY_CODE_SET = new Set<string>(ENERGY_CODES);
 
 export function normalizeSetCode(raw: string): string {
   const cleaned = raw
@@ -28,15 +28,12 @@ export function normalizeCardNumber(raw: string): string {
   if (!trimmed) {
     return "";
   }
-  // Strip any trailing rarity tag / whitespace after a fraction or energy code.
-  const firstToken = trimmed.split(/\s+/)[0] ?? "";
-  // Strip "/<total>" denominator if present (e.g. "018/023" -> "018", "128/103-SAR" -> "128").
-  const slashIdx = firstToken.indexOf("/");
-  if (slashIdx > 0) {
-    const numerator = firstToken.slice(0, slashIdx).trim();
-    return numerator;
+  // Strip "/<total>" denominator when formatted as a numeric fraction (e.g. "018/023" -> "018").
+  const fractionMatch = trimmed.match(/^(\d{1,4})\/\d{1,4}(?:-\S+)?$/);
+  if (fractionMatch?.[1]) {
+    return fractionMatch[1];
   }
-  return firstToken;
+  return trimmed;
 }
 
 export function isValidSetCode(setCode: string): boolean {
@@ -44,7 +41,7 @@ export function isValidSetCode(setCode: string): boolean {
 }
 
 export function isValidCardNumber(cardNumber: string): boolean {
-  return NUMERIC_CARD_REGEX.test(cardNumber) || ENERGY_SET.has(cardNumber);
+  return NUMERIC_CARD_REGEX.test(cardNumber) || ENERGY_CODE_SET.has(cardNumber);
 }
 
 export function finalizeExtraction(

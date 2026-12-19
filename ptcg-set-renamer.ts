@@ -4,11 +4,7 @@ import { runRenamer } from "./src/runner.ts";
 
 async function main(): Promise<void> {
   const options = parseCliArgs(process.argv.slice(2));
-  await runRenamer({
-    inputFolder: options.inputFolder,
-    rename: options.rename,
-    scanAll: options.scanAll,
-  });
+  await runRenamer(options);
 }
 
 main().catch((err: unknown) => {

@@ -1,12 +1,13 @@
 import { readdir } from "node:fs/promises";
 import { extname } from "node:path";
 import { parseArgs } from "node:util";
-import type { CliOptions } from "./types.ts";
+import { ENERGY_CODES, type CliOptions } from "./types.ts";
 
 export const SUPPORTED_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 
-export const ALREADY_NAMED_REGEX =
-  /^[A-Za-z0-9]{2,6}-(\d{1,4}|GRA|FIR|WAT|LIG|PSY|FIG|DAR|MET)\.[^.]+$/;
+export const ALREADY_NAMED_REGEX = new RegExp(
+  `^[A-Za-z0-9]{2,6}-(\\d{1,4}|${ENERGY_CODES.join("|")})\\.[^.]+$`,
+);
 
 export function parseCliArgs(argv: string[]): CliOptions {
   const { values, positionals } = parseArgs({
@@ -22,6 +23,9 @@ export function parseCliArgs(argv: string[]): CliOptions {
   const inputFolder = positionals[0];
   if (!inputFolder) {
     throw new Error("Missing required <inputFolder> argument");
+  }
+  if (positionals.length > 1) {
+    throw new Error(`Unexpected extra argument: ${positionals[1]}`);
   }
 
   return {

@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import type { CropBox, ExtractionEngine, ExtractionResult, PreparedCrop } from "./types.ts";
+import type { CropBox, ExtractionEngine, ExtractionResult, ExtractionStage, PreparedCrop } from "./types.ts";
 import { finalizeExtraction } from "./validation.ts";
 
 export interface AnchorCandidate {
@@ -8,8 +8,10 @@ export interface AnchorCandidate {
 }
 
 export interface ExtractCardOptions {
-  onStage?: (stage: "primary" | "fallback") => void;
+  onStage?: (stage: ExtractionStage) => void;
 }
+
+const PRIMARY_BOTTOM_LEFT_RATIO = { y: 0.87, width: 0.5, height: 0.115 } as const;
 
 function clampBox(box: CropBox, maxWidth: number, maxHeight: number): CropBox {
   const x = Math.max(0, Math.min(Math.floor(box.x), maxWidth - 1));
@@ -21,8 +23,6 @@ function clampBox(box: CropBox, maxWidth: number, maxHeight: number): CropBox {
 
 function toRotatedOriginBox(
   box: CropBox,
-  rotWidth: number,
-  rotHeight: number,
   origWidth: number,
   origHeight: number,
   rotationDeg: number,
@@ -320,7 +320,7 @@ async function buildAnchoredCrop(
   fullHeight: number,
   anchor: AnchorCandidate,
   rotationDeg: number,
-  stage: "primary" | "fallback",
+  stage: ExtractionStage,
 ): Promise<{ crop: PreparedCrop; box: CropBox }> {
   const padLeft = Math.round(anchor.box.width * 0.15);
   const padTop = Math.round(anchor.box.height * 0.35);
@@ -368,6 +368,19 @@ function isSameRegion(a: CropBox, b: CropBox): boolean {
   return overlap / minArea > 0.5;
 }
 
+function bottomLeftPrimaryBox(width: number, height: number): CropBox {
+  return clampBox(
+    {
+      x: 0,
+      y: Math.round(height * PRIMARY_BOTTOM_LEFT_RATIO.y),
+      width: Math.round(width * PRIMARY_BOTTOM_LEFT_RATIO.width),
+      height: Math.round(height * PRIMARY_BOTTOM_LEFT_RATIO.height),
+    },
+    width,
+    height,
+  );
+}
+
 export async function extractCardFields(
   filePath: string,
   engine: ExtractionEngine,
@@ -377,18 +390,26 @@ export async function extractCardFields(
   const origWidth = meta.width;
   const origHeight = meta.height;
 
+  let bestResult: ExtractionResult | undefined;
+  const tryCandidate = async (
+    crop: PreparedCrop,
+    reportedBox: CropBox,
+    rotationDeg: number,
+  ): Promise<ExtractionResult | undefined> => {
+    const raw = await engine.extract(crop);
+    const result = finalizeExtraction(raw, reportedBox, rotationDeg);
+    if (!result.needs_review) {
+      return result;
+    }
+    if (!bestResult || result.confidence > bestResult.confidence) {
+      bestResult = result;
+    }
+    return undefined;
+  };
+
   // Stage 1: Primary pass (fast bottom-left proportional crop + dark-box anchor detection).
   options.onStage?.("primary");
-  const primaryRegion = clampBox(
-    {
-      x: 0,
-      y: Math.round(origHeight * 0.87),
-      width: Math.round(origWidth * 0.50),
-      height: Math.round(origHeight * 0.115),
-    },
-    origWidth,
-    origHeight,
-  );
+  const primaryRegion = bottomLeftPrimaryBox(origWidth, origHeight);
 
   const primaryRaw = await getRawRgba(filePath, primaryRegion);
   const primaryAnchors = detectDarkBoxAnchors(
@@ -401,7 +422,6 @@ export async function extractCardFields(
     primaryRegion.y,
   );
 
-  let bestResult: ExtractionResult | undefined;
   const triedAnchors: CropBox[] = [];
 
   if (primaryAnchors.length > 0) {
@@ -415,31 +435,18 @@ export async function extractCardFields(
         0,
         "primary",
       );
-      const raw = await engine.extract(crop);
-      const result = finalizeExtraction(raw, box, 0);
-      if (!result.needs_review) {
-        return result;
-      }
-      if (!bestResult || result.confidence > bestResult.confidence) {
-        bestResult = result;
-      }
+      const accepted = await tryCandidate(crop, box, 0);
+      if (accepted) return accepted;
     }
   } else {
     // Still try primary bottom-left crop without pixel anchor (e.g. very dark/low-contrast backgrounds).
     const { imageBuffer, width, height } = await cropAndPreprocess(filePath, primaryRegion, 800);
-    const raw = await engine.extract({
-      imageBuffer,
-      width,
-      height,
-      anchorDetected: false,
-      rotationDeg: 0,
-      stage: "primary",
-    });
-    const result = finalizeExtraction(raw, primaryRegion, 0);
-    if (!result.needs_review) {
-      return result;
-    }
-    bestResult = result;
+    const accepted = await tryCandidate(
+      { imageBuffer, width, height, anchorDetected: false, rotationDeg: 0, stage: "primary" },
+      primaryRegion,
+      0,
+    );
+    if (accepted) return accepted;
   }
 
   // Stage 2: Fallback pass — expand anchor search across entire card at 0°, then 90°/180°/270°.
@@ -465,14 +472,8 @@ export async function extractCardFields(
       0,
       "fallback",
     );
-    const raw = await engine.extract(crop);
-    const result = finalizeExtraction(raw, box, 0);
-    if (!result.needs_review) {
-      return result;
-    }
-    if (!bestResult || result.confidence > bestResult.confidence) {
-      bestResult = result;
-    }
+    const accepted = await tryCandidate(crop, box, 0);
+    if (accepted) return accepted;
   }
 
   // Test rotated orientations using Bun.Image.rotate(deg).
@@ -494,44 +495,20 @@ export async function extractCardFields(
           rotDeg,
           "fallback",
         );
-        const raw = await engine.extract(crop);
-        const mappedBox = toRotatedOriginBox(box, rotW, rotH, origWidth, origHeight, rotDeg);
-        const result = finalizeExtraction(raw, mappedBox, rotDeg);
-        if (!result.needs_review) {
-          return result;
-        }
-        if (!bestResult || result.confidence > bestResult.confidence) {
-          bestResult = result;
-        }
+        const mappedBox = toRotatedOriginBox(box, origWidth, origHeight, rotDeg);
+        const accepted = await tryCandidate(crop, mappedBox, rotDeg);
+        if (accepted) return accepted;
       }
     } else {
-      const rotPrimary = clampBox(
-        {
-          x: 0,
-          y: Math.round(rotH * 0.87),
-          width: Math.round(rotW * 0.50),
-          height: Math.round(rotH * 0.115),
-        },
-        rotW,
-        rotH,
-      );
+      const rotPrimary = bottomLeftPrimaryBox(rotW, rotH);
       const { imageBuffer, width, height } = await cropAndPreprocess(rotatedBytes, rotPrimary, 800);
-      const raw = await engine.extract({
-        imageBuffer,
-        width,
-        height,
-        anchorDetected: false,
-        rotationDeg: rotDeg,
-        stage: "fallback",
-      });
-      const mappedBox = toRotatedOriginBox(rotPrimary, rotW, rotH, origWidth, origHeight, rotDeg);
-      const result = finalizeExtraction(raw, mappedBox, rotDeg);
-      if (!result.needs_review) {
-        return result;
-      }
-      if (!bestResult || result.confidence > bestResult.confidence) {
-        bestResult = result;
-      }
+      const mappedBox = toRotatedOriginBox(rotPrimary, origWidth, origHeight, rotDeg);
+      const accepted = await tryCandidate(
+        { imageBuffer, width, height, anchorDetected: false, rotationDeg: rotDeg, stage: "fallback" },
+        mappedBox,
+        rotDeg,
+      );
+      if (accepted) return accepted;
     }
   }
 
