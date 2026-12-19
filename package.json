@@ -1,0 +1,41 @@
+{
+  "name": "ptcg-set-renamer",
+  "version": "1.0.0",
+  "description": "",
+  "type": "module",
+  "bin": {
+    "ptcg-set-renamer": "dist/ptcg-set-renamer.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "bun build ptcg-set-renamer.ts --target=node --packages=external --outfile=dist/ptcg-set-renamer.js",
+    "typecheck": "bunx tsc --noEmit",
+    "prepack": "bun run build",
+    "prepublishOnly": "bun run typecheck"
+  },
+  "keywords": [
+    "pokemon",
+    "ptcg",
+    "tcg",
+    "cards",
+    "renamer",
+    "cli"
+  ],
+  "engines": {
+    "node": ">=20.18.1"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/cli-progress": "^3.11.6"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "cli-progress": "^3.12.0"
+  }
+}
