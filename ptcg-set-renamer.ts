@@ -10,6 +10,6 @@ async function main(): Promise<void> {
 main().catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`ptcg-set-renamer: ${message}`);
-  console.error("Usage: ptcg-set-renamer.ts <inputFolder> [--rename] [--scan-all]");
+  console.error("Usage: ptcg-set-renamer.ts <inputFolder> [--scan-all] | --rename");
   process.exit(1);
 });

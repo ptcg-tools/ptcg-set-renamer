@@ -10,16 +10,16 @@ Install dependencies:
 bun install
 ```
 
-Run in dry-run mode (writes `<inputFolder>/renamer-report.json`, does not rename files):
+Run step 1 — scan images and generate `<inputFolder>/renamer-report.json` (does not rename files):
 
 ```bash
-bun ptcg-set-renamer.ts <inputFolder>
+bun ptcg-set-renamer.ts <inputFolder> [--scan-all]
 ```
 
-Rename verified files and/or rescan already-named files:
+Run step 2 — rename verified files directly from `<inputFolder>/renamer-report.json` (no image processing or OCR; errors if `renamer-report.json` is missing):
 
 ```bash
-bun ptcg-set-renamer.ts <inputFolder> [--rename] [--scan-all]
+bun ptcg-set-renamer.ts <inputFolder> --rename
 ```
 
 Development commands:
@@ -33,7 +33,7 @@ bun run build       # Bundle to dist/ptcg-set-renamer.js
 ### Arguments & File Filtering
 
 - `<inputFolder>` (required): directory containing card images (non-recursive).
-- `--rename`: renames files to `{set_code}-{card_number}.{extension}` only when `needs_review` is `false`. Existing targets and in-batch collisions are never overwritten; colliding files keep their original name and are flagged `needs_review: true`.
+- `--rename`: reads the existing `<inputFolder>/renamer-report.json` and renames files to `{set_code}-{card_number}.{extension}` only when `needs_review` is `false` and the fields pass validation. No image processing or OCR is performed, and an error is reported if `renamer-report.json` is not found or is invalid. Existing targets and in-batch collisions are never overwritten; colliding files keep their original name and are flagged `needs_review: true`. Skipped entries (empty `set_code` and `card_number` with `needs_review: false`) are left untouched. Missing source files and path-traversal filenames are flagged `needs_review: true`. Re-running `--rename` preserves `renamedTo` for already-renamed files.
 - `--scan-all`: processes files that already match `^[A-Za-z0-9]{2,6}-(\d{3}|GRA|FIR|WAT|LIG|PSY|FIG|DAR|MET)\.[^.]+$`. Without `--scan-all`, those files are skipped and recorded with `"renamedTo": null`.
 - Supported extensions (case-insensitive): `.png`, `.jpg`, `.jpeg`, `.webp`.
 
@@ -111,7 +111,7 @@ Cards are not assumed to keep footer labels in the bottom-left corner or upright
 
 - Files are processed through a bounded worker pool (default `Math.min(4, os.cpus().length)`) with a `cli-progress` `MultiBar` displaying one overall progress bar plus bounded active worker-slot bars capped to terminal height (showing each active filename and stage: `primary`, `fallback`, `done`, `review`, or `-> <target>`). On non-TTY streams, progress bars are suppressed.
 - `LocalCpuOcrEngine` serializes calls into the shared ONNX Runtime session (with `OMP_NUM_THREADS` defaulting to `"2"`) while image decoding, cropping, and anchor detection run concurrently.
-- Before calling `fs.rename`, `runRenamer` checks and synchronously reserves target filenames in a `claimedTargets` `Set` pre-populated with existing directory entries, preventing both on-disk and in-batch parallel overwrites.
+- During `--rename`, `runRenamer` processes entries from `renamer-report.json` sequentially, tracking existing filenames and claimed targets in `Set`s to prevent overwrites, and writes the updated `renamer-report.json`.
 
 ## Libraries Used
 

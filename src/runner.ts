@@ -1,7 +1,7 @@
 import cliProgress from "cli-progress";
-import { readdir, rename as fsRename, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename as fsRename, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
-import { extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import { discoverInputFiles } from "./cli.ts";
 import { createDefaultExtractionEngine } from "./extraction-engine.ts";
 import { extractCardFields } from "./image-pipeline.ts";
@@ -12,6 +12,14 @@ import type {
   RenamerReport,
   RunRenamerOptions,
 } from "./types.ts";
+import {
+  isValidCardNumber,
+  isValidSetCode,
+  normalizeCardNumber,
+  normalizeSetCode,
+} from "./validation.ts";
+
+const REPORT_FILENAME = "renamer-report.json";
 
 export interface ProgressStream {
   isTTY?: boolean;
@@ -216,18 +224,168 @@ async function runWithConcurrency<T>(
   await Promise.all(tasks);
 }
 
+function isValidReportEntry(entry: unknown): entry is FileReportEntry {
+  if (entry === null || typeof entry !== "object") {
+    return false;
+  }
+  const e = entry as Record<string, unknown>;
+  if (typeof e.originalFile !== "string") {
+    return false;
+  }
+  if (e.set_code !== undefined && typeof e.set_code !== "string") {
+    return false;
+  }
+  if (e.card_number !== undefined && typeof e.card_number !== "string") {
+    return false;
+  }
+  if (e.renamedTo !== undefined && e.renamedTo !== null && typeof e.renamedTo !== "string") {
+    return false;
+  }
+  if (e.needs_review !== undefined && typeof e.needs_review !== "boolean") {
+    return false;
+  }
+  return true;
+}
+
+async function writeReport(inputFolder: string, reportEntries: FileReportEntry[]): Promise<RenamerReport> {
+  reportEntries.sort((a, b) => a.originalFile.localeCompare(b.originalFile));
+
+  const report: RenamerReport = {
+    createdAt: new Date().toISOString(),
+    files: reportEntries,
+  };
+
+  await writeFile(join(inputFolder, REPORT_FILENAME), JSON.stringify(report, null, 2) + "\n", "utf8");
+  return report;
+}
+
+async function renameFromReport(options: RunRenamerOptions): Promise<RenamerReport> {
+  const { inputFolder, silent = false } = options;
+  const reportPath = join(inputFolder, REPORT_FILENAME);
+
+  let rawJson: string;
+  try {
+    rawJson = await readFile(reportPath, "utf8");
+  } catch (err: unknown) {
+    if (err instanceof Error && "code" in err && (err as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(
+        `${REPORT_FILENAME} not found in ${inputFolder}. Run without --rename first to generate it.`,
+      );
+    }
+    throw err;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch (err: unknown) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(`Invalid ${REPORT_FILENAME} in ${inputFolder}: ${detail}`);
+  }
+
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    !Array.isArray((parsed as { files?: unknown }).files) ||
+    !(parsed as { files: unknown[] }).files.every(isValidReportEntry)
+  ) {
+    throw new Error(
+      `Invalid ${REPORT_FILENAME} in ${inputFolder}: expected an object with a files array of valid report entries.`,
+    );
+  }
+
+  const inputReport = parsed as RenamerReport;
+  const existingEntries = new Set<string>(await readdir(inputFolder));
+  const claimedTargets = new Set<string>(existingEntries);
+  const reporter: ProgressReporter | undefined =
+    options.progressReporter ??
+    (!silent && inputReport.files.length > 0 ? new MultiBarProgressReporter({ concurrency: 1 }) : undefined);
+
+  const reportEntries: FileReportEntry[] = [];
+
+  try {
+    reporter?.start(inputReport.files.map((f) => f.originalFile));
+
+    for (const entry of inputReport.files) {
+      let needs_review = Boolean(entry.needs_review);
+      let renamedTo: string | null = null;
+      let outEntry: FileReportEntry;
+
+      if (needs_review) {
+        outEntry = { ...entry, renamedTo: null, needs_review: true };
+      } else if (
+        entry.renamedTo &&
+        !existingEntries.has(entry.originalFile) &&
+        existingEntries.has(entry.renamedTo)
+      ) {
+        renamedTo = entry.renamedTo;
+        outEntry = { ...entry, renamedTo, needs_review: false };
+      } else {
+        const setCode = normalizeSetCode(entry.set_code ?? "");
+        const cardNumber = normalizeCardNumber(entry.card_number ?? "");
+
+        if (!setCode && !cardNumber) {
+          outEntry = { ...entry, renamedTo: null, needs_review: false };
+        } else if (
+          !entry.originalFile ||
+          basename(entry.originalFile) !== entry.originalFile ||
+          !isValidSetCode(setCode) ||
+          !isValidCardNumber(cardNumber) ||
+          !existingEntries.has(entry.originalFile)
+        ) {
+          needs_review = true;
+          outEntry = { ...entry, renamedTo: null, needs_review: true };
+        } else {
+          const targetName = `${setCode}-${cardNumber}${extname(entry.originalFile)}`;
+          if (targetName !== entry.originalFile) {
+            if (claimedTargets.has(targetName)) {
+              needs_review = true;
+            } else {
+              claimedTargets.add(targetName);
+              await fsRename(join(inputFolder, entry.originalFile), join(inputFolder, targetName));
+              existingEntries.delete(entry.originalFile);
+              existingEntries.add(targetName);
+              renamedTo = targetName;
+            }
+          }
+          outEntry = {
+            ...entry,
+            set_code: setCode,
+            card_number: cardNumber,
+            renamedTo,
+            needs_review,
+          };
+        }
+      }
+
+      reportEntries.push(outEntry);
+
+      reporter?.update(
+        entry.originalFile,
+        100,
+        needs_review ? "review" : renamedTo ? `-> ${renamedTo}` : "done",
+      );
+    }
+  } finally {
+    reporter?.stop();
+  }
+
+  return writeReport(inputFolder, reportEntries);
+}
+
 export async function runRenamer(options: RunRenamerOptions): Promise<RenamerReport> {
+  if (options.rename) {
+    return renameFromReport(options);
+  }
+
   const {
     inputFolder,
-    rename = false,
     scanAll = false,
     silent = false,
     concurrency = Math.min(4, Math.max(1, cpus().length)),
   } = options;
 
   const { toProcess, skipped } = await discoverInputFiles(inputFolder, scanAll);
-  const existingEntries = await readdir(inputFolder);
-  const claimedTargets = new Set<string>(existingEntries);
 
   let ownsEngine = false;
   let engine: ExtractionEngine | undefined = options.engine;
@@ -269,36 +427,18 @@ export async function runRenamer(options: RunRenamerOptions): Promise<RenamerRep
           },
         });
 
-        let renamedTo: string | null = null;
-        let needs_review = result.needs_review;
-
-        if (rename && !needs_review) {
-          const ext = extname(file);
-          const targetName = `${result.set_code}-${result.card_number}${ext}`;
-          if (targetName !== file) {
-            if (claimedTargets.has(targetName)) {
-              needs_review = true;
-            } else {
-              // Synchronously reserve target before awaiting fs.rename to avoid races across parallel workers.
-              claimedTargets.add(targetName);
-              await fsRename(filePath, join(inputFolder, targetName));
-              renamedTo = targetName;
-            }
-          }
-        }
-
         const entry: FileReportEntry = {
           originalFile: file,
-          renamedTo,
+          renamedTo: null,
           set_code: result.set_code,
           card_number: result.card_number,
           crop_box: result.crop_box,
           rotation_deg: result.rotation_deg,
           confidence: result.confidence,
-          needs_review,
+          needs_review: result.needs_review,
         };
         reportEntries.push(entry);
-        reporter?.update(file, 100, needs_review ? "review" : renamedTo ? `-> ${renamedTo}` : "done");
+        reporter?.update(file, 100, result.needs_review ? "review" : "done");
       });
     }
   } finally {
@@ -308,13 +448,5 @@ export async function runRenamer(options: RunRenamerOptions): Promise<RenamerRep
     }
   }
 
-  reportEntries.sort((a, b) => a.originalFile.localeCompare(b.originalFile));
-
-  const report: RenamerReport = {
-    createdAt: new Date().toISOString(),
-    files: reportEntries,
-  };
-
-  await writeFile(join(inputFolder, "renamer-report.json"), JSON.stringify(report, null, 2) + "\n", "utf8");
-  return report;
+  return writeReport(inputFolder, reportEntries);
 }

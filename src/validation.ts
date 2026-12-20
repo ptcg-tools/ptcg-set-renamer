@@ -37,7 +37,8 @@ export function normalizeCardNumber(raw: string): string {
   if (!trimmed) {
     return "";
   }
-  // Strip "/<total>" denominator and optional hyphen suffix from numeric fractions (e.g. "018/023", "018/023-SAR" -> "018").
+  // Strip "/<total>" denominator and optional hyphen suffix from numeric fractions
+  // (e.g. "018/023", "018/023-SAR" -> "018").
   const fractionMatch = trimmed.match(/^(\d{3})\/\d{3}(?:-\S+)?$/);
   if (fractionMatch?.[1]) {
     return fractionMatch[1];

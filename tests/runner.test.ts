@@ -104,6 +104,239 @@ describe("runRenamer (dry-run & normalization)", () => {
   });
 });
 
+function createThrowingEngine(): { engine: ExtractionEngine; getCalls: () => number } {
+  let calls = 0;
+  return {
+    engine: {
+      async init() {
+        calls++;
+        throw new Error("engine.init must not be called during --rename");
+      },
+      async extract() {
+        calls++;
+        throw new Error("engine.extract must not be called during --rename");
+      },
+    },
+    getCalls: () => calls,
+  };
+}
+
+describe("runRenamer (--rename from renamer-report.json)", () => {
+  test("throws when renamer-report.json is not found and does not call engine", async () => {
+    const dir = await makeTempDir();
+    await writeFile(join(dir, "001.webp"), "not-a-real-image");
+
+    const spy = createThrowingEngine();
+
+    await expect(
+      runRenamer({
+        inputFolder: dir,
+        rename: true,
+        silent: true,
+        engine: spy.engine,
+      }),
+    ).rejects.toThrow(/renamer-report\.json.*not found/i);
+
+    expect(spy.getCalls()).toBe(0);
+  });
+
+  test("throws when renamer-report.json contains invalid JSON or invalid schema", async () => {
+    const dir = await makeTempDir();
+    const reportPath = join(dir, "renamer-report.json");
+
+    await writeFile(reportPath, "{ not valid json", "utf8");
+    await expect(
+      runRenamer({ inputFolder: dir, rename: true, silent: true }),
+    ).rejects.toThrow(/invalid renamer-report\.json/i);
+
+    await writeFile(reportPath, JSON.stringify({}), "utf8");
+    await expect(
+      runRenamer({ inputFolder: dir, rename: true, silent: true }),
+    ).rejects.toThrow(/invalid renamer-report\.json/i);
+
+    await writeFile(reportPath, JSON.stringify({ files: [{ renamedTo: null }] }), "utf8");
+    await expect(
+      runRenamer({ inputFolder: dir, rename: true, silent: true }),
+    ).rejects.toThrow(/invalid renamer-report\.json/i);
+
+    await writeFile(reportPath, JSON.stringify({ files: [{ originalFile: "a.webp", set_code: 123 }] }), "utf8");
+    await expect(
+      runRenamer({ inputFolder: dir, rename: true, silent: true }),
+    ).rejects.toThrow(/invalid renamer-report\.json/i);
+
+    await writeFile(reportPath, JSON.stringify({ files: [{ originalFile: "a.webp", card_number: 42 }] }), "utf8");
+    await expect(
+      runRenamer({ inputFolder: dir, rename: true, silent: true }),
+    ).rejects.toThrow(/invalid renamer-report\.json/i);
+  });
+
+  test("renames eligible files from renamer-report.json without image processing or OCR", async () => {
+    const dir = await makeTempDir();
+    // Plain text dummy files prove no image decoding (Bun.Image/sharp) occurs during --rename.
+    await writeFile(join(dir, "a_ok.webp"), "dummy-a");
+    await writeFile(join(dir, "b_review.webp"), "dummy-b");
+    await writeFile(join(dir, "M5-009.webp"), "dummy-skipped");
+    await writeFile(join(dir, "c_badset.webp"), "dummy-c");
+    await writeFile(join(dir, "d_badnum.png"), "dummy-d");
+
+    const seedReport: RenamerReport = {
+      createdAt: "2026-12-20T00:00:00.000Z",
+      files: [
+        {
+          originalFile: "a_ok.webp",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "003",
+          crop_box: { x: 1, y: 2, width: 3, height: 4 },
+          rotation_deg: 0,
+          confidence: 0.95,
+          needs_review: false,
+        },
+        {
+          originalFile: "b_review.webp",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "010",
+          crop_box: { x: 5, y: 6, width: 7, height: 8 },
+          rotation_deg: 90,
+          confidence: 0.5,
+          needs_review: true,
+        },
+        {
+          originalFile: "M5-009.webp",
+          renamedTo: null,
+          set_code: "",
+          card_number: "",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0,
+          needs_review: false,
+        },
+        {
+          originalFile: "c_badset.webp",
+          renamedTo: null,
+          set_code: "A",
+          card_number: "014",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0.99,
+          needs_review: false,
+        },
+        {
+          originalFile: "d_badnum.png",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "XYZ",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0.99,
+          needs_review: false,
+        },
+      ],
+    };
+    await writeFile(join(dir, "renamer-report.json"), JSON.stringify(seedReport, null, 2), "utf8");
+
+    const spy = createThrowingEngine();
+
+    const report = await runRenamer({
+      inputFolder: dir,
+      rename: true,
+      silent: true,
+      engine: spy.engine,
+    });
+
+    expect(spy.getCalls()).toBe(0);
+    const byFile = new Map(report.files.map((f) => [f.originalFile, f]));
+    expect(byFile.get("a_ok.webp")).toMatchObject({
+      renamedTo: "M5-003.webp",
+      needs_review: false,
+      crop_box: { x: 1, y: 2, width: 3, height: 4 },
+    });
+    expect(byFile.get("b_review.webp")).toMatchObject({
+      renamedTo: null,
+      needs_review: true,
+      rotation_deg: 90,
+    });
+    expect(byFile.get("M5-009.webp")).toMatchObject({
+      renamedTo: null,
+      needs_review: false,
+    });
+    expect(byFile.get("c_badset.webp")).toMatchObject({
+      renamedTo: null,
+      needs_review: true,
+    });
+    expect(byFile.get("d_badnum.png")).toMatchObject({
+      renamedTo: null,
+      needs_review: true,
+    });
+
+    const files = await readdir(dir);
+    expect(files).toContain("M5-003.webp");
+    expect(files).not.toContain("a_ok.webp");
+    expect(files).toContain("b_review.webp");
+    expect(files).toContain("M5-009.webp");
+    expect(files).toContain("c_badset.webp");
+    expect(files).toContain("d_badnum.png");
+
+    const diskReport = JSON.parse(await readFile(join(dir, "renamer-report.json"), "utf8")) as RenamerReport;
+    expect(diskReport).toEqual(report);
+  });
+
+  test("flags missing source files and path-traversal names, and is idempotent on re-run", async () => {
+    const dir = await makeTempDir();
+    await writeFile(join(dir, "ok.webp"), "dummy");
+
+    const seedReport: RenamerReport = {
+      createdAt: "2026-12-20T00:00:00.000Z",
+      files: [
+        {
+          originalFile: "ok.webp",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "003",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0.95,
+          needs_review: false,
+        },
+        {
+          originalFile: "missing.webp",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "004",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0.95,
+          needs_review: false,
+        },
+        {
+          originalFile: "../escape.webp",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "005",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0.95,
+          needs_review: false,
+        },
+      ],
+    };
+    await writeFile(join(dir, "renamer-report.json"), JSON.stringify(seedReport, null, 2), "utf8");
+
+    const first = await runRenamer({ inputFolder: dir, rename: true, silent: true });
+    const firstByFile = new Map(first.files.map((f) => [f.originalFile, f]));
+    expect(firstByFile.get("ok.webp")).toMatchObject({ renamedTo: "M5-003.webp", needs_review: false });
+    expect(firstByFile.get("missing.webp")).toMatchObject({ renamedTo: null, needs_review: true });
+    expect(firstByFile.get("../escape.webp")).toMatchObject({ renamedTo: null, needs_review: true });
+
+    const second = await runRenamer({ inputFolder: dir, rename: true, silent: true });
+    const secondByFile = new Map(second.files.map((f) => [f.originalFile, f]));
+    expect(secondByFile.get("ok.webp")).toMatchObject({ renamedTo: "M5-003.webp", needs_review: false });
+    expect(secondByFile.get("missing.webp")).toMatchObject({ renamedTo: null, needs_review: true });
+    expect(secondByFile.get("../escape.webp")).toMatchObject({ renamedTo: null, needs_review: true });
+  });
+});
+
 describe("runRenamer (--rename gating, validation & collisions)", () => {
   test("renames only files with needs_review: false and flags low confidence, invalid fields, and ambiguity", async () => {
     const dir = await makeTempDir();
@@ -122,9 +355,9 @@ describe("runRenamer (--rename gating, validation & collisions)", () => {
     };
     let currentFile = "";
 
-    const report = await runRenamer({
+    await runRenamer({
       inputFolder: dir,
-      rename: true,
+      rename: false,
       concurrency: 1,
       silent: true,
       progressReporter: {
@@ -143,6 +376,15 @@ describe("runRenamer (--rename gating, validation & collisions)", () => {
         return { set_code: "", card_number: "", confidence: 0, anchorAmbiguous: true };
       }),
     });
+
+    const spy = createThrowingEngine();
+    const report = await runRenamer({
+      inputFolder: dir,
+      rename: true,
+      silent: true,
+      engine: spy.engine,
+    });
+    expect(spy.getCalls()).toBe(0);
 
     const byFile = new Map(report.files.map((f) => [f.originalFile, f]));
     expect(byFile.get("a_ok.webp")).toMatchObject({ renamedTo: "M5-003.webp", needs_review: false });
@@ -168,9 +410,9 @@ describe("runRenamer (--rename gating, validation & collisions)", () => {
     await writeFile(join(dir, "M5-009.webp"), "existing-content");
 
     let call = 0;
-    const report = await runRenamer({
+    await runRenamer({
       inputFolder: dir,
-      rename: true,
+      rename: false,
       concurrency: 1,
       silent: true,
       engine: fakeEngine(() => {
@@ -180,6 +422,12 @@ describe("runRenamer (--rename gating, validation & collisions)", () => {
         }
         return { set_code: "M5", card_number: "009/081", confidence: 0.96 };
       }),
+    });
+
+    const report = await runRenamer({
+      inputFolder: dir,
+      rename: true,
+      silent: true,
     });
 
     const byFile = new Map(report.files.map((f) => [f.originalFile, f]));
