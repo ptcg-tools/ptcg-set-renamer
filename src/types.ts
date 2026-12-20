@@ -73,6 +73,7 @@ export interface ExtractionResult {
 }
 
 export interface ExtractionEngine {
+  init?(): Promise<void>;
   extract(crop: PreparedCrop): Promise<RawExtraction>;
   dispose?(): Promise<void>;
 }

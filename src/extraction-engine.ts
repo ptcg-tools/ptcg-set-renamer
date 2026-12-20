@@ -254,6 +254,10 @@ export class LocalCpuOcrEngine implements ExtractionEngine {
     };
   }
 
+  async init(): Promise<void> {
+    await this.ensureInitialized();
+  }
+
   async extract(crop: PreparedCrop): Promise<RawExtraction> {
     // ONNX Runtime inference session is not always safe under overlapping calls on one instance;
     // serialize OCR calls through the shared CPU session while image I/O/cropping runs concurrently.

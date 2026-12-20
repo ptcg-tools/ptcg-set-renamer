@@ -13,37 +13,177 @@ import type {
   RunRenamerOptions,
 } from "./types.ts";
 
-class MultiBarProgressReporter implements ProgressReporter {
-  private readonly multiBar: cliProgress.MultiBar;
-  private readonly bars = new Map<string, cliProgress.SingleBar>();
+export interface ProgressStream {
+  isTTY?: boolean;
+  columns?: number;
+  rows?: number;
+  write(chunk: string): boolean;
+}
 
-  constructor() {
-    this.multiBar = new cliProgress.MultiBar(
-      {
-        clearOnComplete: false,
-        hideCursor: true,
-        format: "{bar} {percentage}% | {file} | {status}",
-      },
-      cliProgress.Presets.shades_classic,
-    );
+export interface MultiBarProgressReporterOptions {
+  concurrency?: number;
+  stream?: ProgressStream;
+  fps?: number;
+}
+
+function sanitizeLineText(value: unknown): string {
+  return String(value ?? "").replace(/[\r\n]+/g, " ");
+}
+
+function formatBarLine(
+  options: cliProgress.Options,
+  params: cliProgress.Params,
+  payload: { label?: string; status?: string },
+): string {
+  const bar = cliProgress.Format.BarFormat(params.progress, options);
+  const pct = String(Math.floor(params.progress * 100)).padStart(3, " ");
+  const rawLabel = sanitizeLineText(payload.label);
+  const status = sanitizeLineText(payload.status);
+  const maxChars = Math.max(1, (params.maxWidth || 80) - 1);
+
+  const prefix = `${bar} ${pct}% | `;
+  const suffix = ` | ${status}`;
+  const full = `${prefix}${rawLabel}${suffix}`;
+  if (full.length <= maxChars) {
+    return full;
+  }
+
+  const labelBudget = maxChars - prefix.length - suffix.length;
+  if (labelBudget >= 2) {
+    const truncatedLabel = `${rawLabel.slice(0, labelBudget - 1)}…`;
+    return `${prefix}${truncatedLabel}${suffix}`.slice(0, maxChars);
+  }
+  if (labelBudget === 1) {
+    return `${prefix}…${suffix}`.slice(0, maxChars);
+  }
+
+  return `${prefix}${rawLabel}${suffix}`.slice(0, maxChars);
+}
+
+export class MultiBarProgressReporter implements ProgressReporter {
+  private readonly concurrency: number;
+  private readonly stream: ProgressStream;
+  private readonly fps: number;
+  private multiBar: cliProgress.MultiBar | undefined;
+  private overallBar: cliProgress.SingleBar | undefined;
+  private workerBars: cliProgress.SingleBar[] = [];
+  private slotToFile: (string | null)[] = [];
+  private fileToSlot = new Map<string, number>();
+  private completedFiles = new Set<string>();
+  private doneCount = 0;
+  private reviewCount = 0;
+  private totalFiles = 0;
+  private active = false;
+
+  constructor(options: MultiBarProgressReporterOptions = {}) {
+    this.concurrency = options.concurrency ?? 4;
+    this.stream = options.stream ?? process.stderr;
+    this.fps = options.fps ?? 10;
   }
 
   start(files: string[]): void {
-    for (const file of files) {
-      const bar = this.multiBar.create(100, 0, { file, status: "pending" });
-      this.bars.set(file, bar);
+    if (files.length === 0 || !this.stream.isTTY) {
+      return;
     }
+
+    const rows = typeof this.stream.rows === "number" && this.stream.rows > 0 ? this.stream.rows : 24;
+    const maxTotalBars = Math.max(1, rows - 1);
+    const workerSlotCount = Math.min(
+      Math.max(1, this.concurrency),
+      files.length,
+      Math.max(0, maxTotalBars - 1),
+    );
+
+    this.totalFiles = files.length;
+    this.completedFiles.clear();
+    this.doneCount = 0;
+    this.reviewCount = 0;
+    this.fileToSlot.clear();
+    this.slotToFile = new Array<string | null>(workerSlotCount).fill(null);
+
+    const multiBar = new cliProgress.MultiBar(
+      {
+        stream: this.stream as NodeJS.WritableStream,
+        fps: this.fps,
+        clearOnComplete: false,
+        hideCursor: true,
+        gracefulExit: true,
+        linewrap: false,
+        barsize: 24,
+        format: formatBarLine,
+      },
+      cliProgress.Presets.shades_classic,
+    );
+
+    this.multiBar = multiBar;
+    this.overallBar = multiBar.create(files.length, 0, {
+      label: `0/${files.length} files`,
+      status: "running",
+    });
+    this.workerBars = [];
+    for (let i = 0; i < workerSlotCount; i++) {
+      this.workerBars.push(multiBar.create(100, 0, { label: "idle", status: "waiting" }));
+    }
+    this.active = true;
   }
 
   update(file: string, progress: number, status: string): void {
-    const bar = this.bars.get(file);
-    if (bar) {
-      bar.update(progress, { file, status });
+    if (!this.active || !this.overallBar) {
+      return;
+    }
+
+    let slot = this.fileToSlot.get(file);
+    if (this.workerBars.length > 0 && slot === undefined) {
+      const freeIndex = this.slotToFile.indexOf(null);
+      if (freeIndex !== -1) {
+        slot = freeIndex;
+        this.slotToFile[slot] = file;
+        this.fileToSlot.set(file, slot);
+      }
+    }
+
+    if (slot !== undefined) {
+      const clamped = Math.max(0, Math.min(100, progress));
+      this.workerBars[slot]?.update(clamped, { label: file, status });
+    }
+
+    if (progress >= 100) {
+      if (!this.completedFiles.has(file)) {
+        this.completedFiles.add(file);
+        if (status === "review") {
+          this.reviewCount++;
+        } else {
+          this.doneCount++;
+        }
+        const completed = this.completedFiles.size;
+        this.overallBar.update(completed, {
+          label: `${completed}/${this.totalFiles} files`,
+          status:
+            completed >= this.totalFiles
+              ? `done (${this.doneCount} ok, ${this.reviewCount} review)`
+              : `${this.doneCount} ok, ${this.reviewCount} review`,
+        });
+      }
+
+      if (slot !== undefined) {
+        this.fileToSlot.delete(file);
+        this.slotToFile[slot] = null;
+      }
     }
   }
 
   stop(): void {
+    if (!this.active || !this.multiBar) {
+      return;
+    }
+
+    this.active = false;
     this.multiBar.stop();
+    this.multiBar = undefined;
+    this.overallBar = undefined;
+    this.workerBars = [];
+    this.slotToFile = [];
+    this.fileToSlot.clear();
   }
 }
 
@@ -98,7 +238,7 @@ export async function runRenamer(options: RunRenamerOptions): Promise<RenamerRep
 
   const reporter: ProgressReporter | undefined =
     options.progressReporter ??
-    (!silent && toProcess.length > 0 ? new MultiBarProgressReporter() : undefined);
+    (!silent && toProcess.length > 0 ? new MultiBarProgressReporter({ concurrency }) : undefined);
 
   const reportEntries: FileReportEntry[] = skipped.map((file) => ({
     originalFile: file,
@@ -112,6 +252,9 @@ export async function runRenamer(options: RunRenamerOptions): Promise<RenamerRep
   }));
 
   try {
+    if (engine?.init && toProcess.length > 0) {
+      await engine.init();
+    }
     reporter?.start(toProcess);
 
     if (engine) {

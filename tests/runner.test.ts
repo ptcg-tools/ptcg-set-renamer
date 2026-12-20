@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { LocalCpuOcrEngine } from "../src/extraction-engine.ts";
-import { runRenamer } from "../src/runner.ts";
+import { MultiBarProgressReporter, runRenamer, type ProgressStream } from "../src/runner.ts";
 import type { ExtractionEngine, PreparedCrop, RawExtraction, RenamerReport } from "../src/types.ts";
 
 const TESTSET_DIR = join(import.meta.dir, "..", "prompt", "testset");
@@ -343,6 +343,174 @@ describe("runRenamer (rotation & non-corner fallback)", () => {
 
     expect(report.files[0]?.needs_review).toBe(true);
     expect(report.files[0]?.confidence).toBeLessThanOrEqual(0.4);
+  });
+});
+
+describe("MultiBarProgressReporter & engine init ordering", () => {
+  function stripAnsi(s: string): string {
+    return s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
+  }
+
+  function makeFakeStream(options: { isTTY: boolean; columns: number; rows: number }): {
+    stream: ProgressStream;
+    chunks: string[];
+    getOutput: () => string;
+  } {
+    const chunks: string[] = [];
+    const stream: ProgressStream = {
+      isTTY: options.isTTY,
+      columns: options.columns,
+      rows: options.rows,
+      write(chunk: string): boolean {
+        chunks.push(chunk);
+        return true;
+      },
+    };
+    return {
+      stream,
+      chunks,
+      getOutput: () => chunks.join(""),
+    };
+  }
+
+  function maxNewlinesPerFrame(output: string): number {
+    // cli-progress starts each redraw frame with cursorRelativeReset (\x1b[...A or \x1b[1G)
+    const frames = output.split(/\x1b\[\d+A/);
+    let max = 0;
+    for (const frame of frames) {
+      const count = (frame.match(/\n/g) ?? []).length;
+      if (count > max) {
+        max = count;
+      }
+    }
+    return max;
+  }
+
+  test("renders bounded overall + worker-slot bars without flooding newlines or wrapping lines", async () => {
+    const { stream, getOutput } = makeFakeStream({ isTTY: true, columns: 80, rows: 24 });
+    const reporter = new MultiBarProgressReporter({ concurrency: 4, stream, fps: 60 });
+    const longFile = `${"very_long_card_filename_".repeat(5)}001.webp`;
+    const files = Array.from({ length: 50 }, (_, i) =>
+      i === 0 ? longFile : `card_${String(i + 1).padStart(3, "0")}.webp`,
+    );
+
+    try {
+      reporter.start(files);
+      reporter.update(files[0]!, 10, "primary");
+      reporter.update(files[1]!, 25, "primary");
+      reporter.update(files[2]!, 55, "fallback");
+      reporter.update(files[3]!, 10, "primary");
+
+      // Let multiple render ticks elapse to verify no empty-newline flood occurs.
+      await Bun.sleep(60);
+
+      for (let i = 0; i < files.length; i++) {
+        reporter.update(files[i]!, 100, i % 5 === 0 ? "review" : "done");
+      }
+      await Bun.sleep(25);
+    } finally {
+      reporter.stop();
+    }
+
+    const output = getOutput();
+    const maxNl = maxNewlinesPerFrame(output);
+    expect(maxNl).toBeLessThanOrEqual(5);
+
+    // Track simulated cursor row across output to confirm viewport never scrolls past the 5 bars.
+    let row = 0;
+    let maxRow = 0;
+    const tokenRe = /\x1b\[(\d+)A|\n/g;
+    let match: RegExpExecArray | null;
+    while ((match = tokenRe.exec(output)) !== null) {
+      if (match[1]) {
+        row = Math.max(0, row - Number(match[1]));
+      } else {
+        row += 1;
+        if (row > maxRow) {
+          maxRow = row;
+        }
+      }
+    }
+    expect(maxRow).toBeLessThanOrEqual(5);
+
+    const plain = stripAnsi(output);
+    expect(plain).toContain("█");
+    expect(plain).toContain("░");
+    expect(plain).toContain("50/50 files");
+    expect(plain).toContain("100%");
+    expect(plain).toContain("fallback");
+
+    for (const line of plain.split("\n")) {
+      // Strip carriage returns / leading artifacts from partial updates in same line.
+      expect(line.length).toBeLessThanOrEqual(79);
+    }
+  });
+
+  test("clamps bar count to small terminal heights", async () => {
+    for (const [rows, maxAllowedNewlines] of [
+      [4, 2],
+      [2, 0],
+    ] as const) {
+      const { stream, getOutput } = makeFakeStream({ isTTY: true, columns: 80, rows });
+      const reporter = new MultiBarProgressReporter({ concurrency: 4, stream, fps: 60 });
+      let beforeStop = "";
+      try {
+        reporter.start(["a.webp", "b.webp", "c.webp", "d.webp", "e.webp"]);
+        reporter.update("a.webp", 50, "primary");
+        await Bun.sleep(30);
+        reporter.update("a.webp", 100, "done");
+        beforeStop = getOutput();
+      } finally {
+        reporter.stop();
+      }
+      expect(maxNewlinesPerFrame(beforeStop)).toBeLessThanOrEqual(maxAllowedNewlines);
+      // stop() appends one trailing newline after rendering the final bars.
+      expect(maxNewlinesPerFrame(getOutput())).toBeLessThanOrEqual(maxAllowedNewlines + 1);
+    }
+  });
+
+  test("writes nothing on non-TTY streams", () => {
+    const { stream, chunks } = makeFakeStream({ isTTY: false, columns: 80, rows: 24 });
+    const reporter = new MultiBarProgressReporter({ concurrency: 4, stream });
+    reporter.start(["001.webp", "002.webp"]);
+    reporter.update("001.webp", 10, "primary");
+    reporter.update("001.webp", 100, "done");
+    reporter.stop();
+    expect(chunks).toHaveLength(0);
+  });
+
+  test("calls engine.init() before reporter.start() in runRenamer", async () => {
+    const dir = await makeTempDir();
+    await copyFile(join(TESTSET_DIR, "001.webp"), join(dir, "001.webp"));
+
+    const order: string[] = [];
+    await runRenamer({
+      inputFolder: dir,
+      concurrency: 1,
+      engine: {
+        async init() {
+          order.push("init");
+        },
+        async extract() {
+          order.push("extract");
+          return { set_code: "M5", card_number: "003/081", confidence: 0.95 };
+        },
+      },
+      progressReporter: {
+        start() {
+          order.push("start");
+        },
+        update() {},
+        stop() {
+          order.push("stop");
+        },
+      },
+    });
+
+    expect(order[0]).toBe("init");
+    expect(order[1]).toBe("start");
+    expect(order).toContain("extract");
+    expect(order[order.length - 1]).toBe("stop");
   });
 });
 

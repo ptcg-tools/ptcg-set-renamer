@@ -109,7 +109,7 @@ Cards are not assumed to keep footer labels in the bottom-left corner or upright
 
 ### Concurrency & Safe Renaming
 
-- Files are processed through a bounded worker pool (default `Math.min(4, os.cpus().length)`) with a `cli-progress` `MultiBar` displaying one bar per file and its active stage (`primary`, `fallback`, `done`, `review`, or `-> <target>`).
+- Files are processed through a bounded worker pool (default `Math.min(4, os.cpus().length)`) with a `cli-progress` `MultiBar` displaying one overall progress bar plus bounded active worker-slot bars capped to terminal height (showing each active filename and stage: `primary`, `fallback`, `done`, `review`, or `-> <target>`). On non-TTY streams, progress bars are suppressed.
 - `LocalCpuOcrEngine` serializes calls into the shared ONNX Runtime session (with `OMP_NUM_THREADS` defaulting to `"2"`) while image decoding, cropping, and anchor detection run concurrently.
 - Before calling `fs.rename`, `runRenamer` checks and synchronously reserves target filenames in a `claimedTargets` `Set` pre-populated with existing directory entries, preventing both on-disk and in-batch parallel overwrites.
 
@@ -120,7 +120,7 @@ Cards are not assumed to keep footer labels in the bottom-left corner or upright
 | `Bun.Image` (built-in, Bun 1.4.5) | Image metadata reading, `lanczos3` upscaling, `90°`/`180°`/`270°` rotation, and PNG encoding |
 | `sharp` | Arbitrary region cropping (`.extract()`), raw RGBA pixel buffers for anchor scanning, and contrast normalization (`.normalize()`) where `Bun.Image` lacks cropping |
 | `ppu-paddle-ocr` (`V6_SMALL_MODEL`) + `onnxruntime-node` | Local CPU text detection and recognition (no API keys required; models are cached on first run) |
-| `cli-progress` | Terminal `MultiBar` progress bars showing active filenames and processing stages |
+| `cli-progress` | Terminal `MultiBar` progress bars showing overall progress and bounded active worker slots |
 | `node:util` (`parseArgs`) | Built-in strict CLI flag and positional argument parsing |
 
 ## Source Files
