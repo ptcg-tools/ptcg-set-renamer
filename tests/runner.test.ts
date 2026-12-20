@@ -335,6 +335,120 @@ describe("runRenamer (--rename from renamer-report.json)", () => {
     expect(secondByFile.get("missing.webp")).toMatchObject({ renamedTo: null, needs_review: true });
     expect(secondByFile.get("../escape.webp")).toMatchObject({ renamedTo: null, needs_review: true });
   });
+
+  test("previews proposed renames and shows no-op without modifying files or report when dryRun is true", async () => {
+    const dir = await makeTempDir();
+    await writeFile(join(dir, "a_ok.webp"), "dummy-a");
+    await writeFile(join(dir, "dup.webp"), "dummy-dup");
+    await writeFile(join(dir, "b_review.webp"), "dummy-b");
+    await writeFile(join(dir, "M5-009.webp"), "dummy-skipped");
+    await writeFile(join(dir, "M5-010.webp"), "dummy-already");
+    await writeFile(join(dir, "hit_existing.webp"), "dummy-hit");
+
+    const seedReport: RenamerReport = {
+      createdAt: "2026-12-20T00:00:00.000Z",
+      files: [
+        {
+          originalFile: "a_ok.webp",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "003",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0.95,
+          needs_review: false,
+        },
+        {
+          originalFile: "dup.webp",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "003",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0.95,
+          needs_review: false,
+        },
+        {
+          originalFile: "b_review.webp",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "004",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0.5,
+          needs_review: true,
+        },
+        {
+          originalFile: "M5-009.webp",
+          renamedTo: null,
+          set_code: "",
+          card_number: "",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0,
+          needs_review: false,
+        },
+        {
+          originalFile: "M5-010.webp",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "010",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0.95,
+          needs_review: false,
+        },
+        {
+          originalFile: "hit_existing.webp",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "010",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0.95,
+          needs_review: false,
+        },
+        {
+          originalFile: "missing.webp",
+          renamedTo: null,
+          set_code: "M5",
+          card_number: "011",
+          crop_box: { x: 0, y: 0, width: 0, height: 0 },
+          rotation_deg: 0,
+          confidence: 0.95,
+          needs_review: false,
+        },
+      ],
+    };
+    const originalJson = JSON.stringify(seedReport, null, 2);
+    await writeFile(join(dir, "renamer-report.json"), originalJson, "utf8");
+
+    const lines: string[] = [];
+    const origLog = console.log;
+    console.log = (...args: unknown[]) => {
+      lines.push(args.map(String).join(" "));
+    };
+    try {
+      await runRenamer({ inputFolder: dir, rename: true, dryRun: true, silent: false });
+    } finally {
+      console.log = origLog;
+    }
+
+    expect(lines).toEqual([
+      "a_ok.webp -> M5-003.webp",
+      "dup.webp -> no-op (collision: M5-003.webp)",
+      "b_review.webp -> no-op (needs_review)",
+      "M5-009.webp -> no-op (skipped)",
+      "M5-010.webp -> no-op (already named)",
+      "hit_existing.webp -> no-op (collision: M5-010.webp)",
+      "missing.webp -> no-op (missing or invalid)",
+    ]);
+
+    const files = await readdir(dir);
+    expect(files).toContain("a_ok.webp");
+    expect(files).not.toContain("M5-003.webp");
+    expect(await readFile(join(dir, "renamer-report.json"), "utf8")).toBe(originalJson);
+  });
 });
 
 describe("runRenamer (--rename gating, validation & collisions)", () => {

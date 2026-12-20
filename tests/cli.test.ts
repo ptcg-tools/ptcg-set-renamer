@@ -22,6 +22,7 @@ describe("parseCliArgs", () => {
     expect(opts).toEqual({
       inputFolder: "./cards",
       rename: false,
+      dryRun: false,
       scanAll: false,
     });
   });
@@ -31,8 +32,23 @@ describe("parseCliArgs", () => {
     expect(opts).toEqual({
       inputFolder: "./cards",
       rename: true,
+      dryRun: false,
       scanAll: true,
     });
+  });
+
+  test("parses --rename --dry-run in any order", () => {
+    const opts = parseCliArgs(["--dry-run", "./cards", "--rename"]);
+    expect(opts).toEqual({
+      inputFolder: "./cards",
+      rename: true,
+      dryRun: true,
+      scanAll: false,
+    });
+  });
+
+  test("throws when --dry-run is used without --rename", () => {
+    expect(() => parseCliArgs(["./cards", "--dry-run"])).toThrow(/--rename/i);
   });
 
   test("throws when inputFolder is missing", () => {

@@ -23,6 +23,7 @@ export type ExtractionStage = "primary" | "fallback";
 export interface CliOptions {
   inputFolder: string;
   rename: boolean;
+  dryRun: boolean;
   scanAll: boolean;
 }
 
@@ -87,6 +88,7 @@ export interface ProgressReporter {
 export interface RunRenamerOptions {
   inputFolder: string;
   rename?: boolean;
+  dryRun?: boolean;
   scanAll?: boolean;
   engine?: ExtractionEngine;
   concurrency?: number;

@@ -14,6 +14,7 @@ export function parseCliArgs(argv: string[]): CliOptions {
     args: argv,
     options: {
       rename: { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
       "scan-all": { type: "boolean", default: false },
     },
     allowPositionals: true,
@@ -28,9 +29,16 @@ export function parseCliArgs(argv: string[]): CliOptions {
     throw new Error(`Unexpected extra argument: ${positionals[1]}`);
   }
 
+  const rename = values.rename ?? false;
+  const dryRun = values["dry-run"] ?? false;
+  if (dryRun && !rename) {
+    throw new Error("--dry-run can only be used with --rename");
+  }
+
   return {
     inputFolder,
-    rename: values.rename ?? false,
+    rename,
+    dryRun,
     scanAll: values["scan-all"] ?? false,
   };
 }

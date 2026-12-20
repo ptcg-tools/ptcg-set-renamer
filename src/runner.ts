@@ -260,7 +260,7 @@ async function writeReport(inputFolder: string, reportEntries: FileReportEntry[]
 }
 
 async function renameFromReport(options: RunRenamerOptions): Promise<RenamerReport> {
-  const { inputFolder, silent = false } = options;
+  const { inputFolder, silent = false, dryRun = false } = options;
   const reportPath = join(inputFolder, REPORT_FILENAME);
 
   let rawJson: string;
@@ -299,7 +299,9 @@ async function renameFromReport(options: RunRenamerOptions): Promise<RenamerRepo
   const claimedTargets = new Set<string>(existingEntries);
   const reporter: ProgressReporter | undefined =
     options.progressReporter ??
-    (!silent && inputReport.files.length > 0 ? new MultiBarProgressReporter({ concurrency: 1 }) : undefined);
+    (!dryRun && !silent && inputReport.files.length > 0
+      ? new MultiBarProgressReporter({ concurrency: 1 })
+      : undefined);
 
   const reportEntries: FileReportEntry[] = [];
 
@@ -309,9 +311,12 @@ async function renameFromReport(options: RunRenamerOptions): Promise<RenamerRepo
     for (const entry of inputReport.files) {
       let needs_review = Boolean(entry.needs_review);
       let renamedTo: string | null = null;
+      let plannedTarget: string | null = null;
+      let noopReason: string | null = null;
       let outEntry: FileReportEntry;
 
       if (needs_review) {
+        noopReason = "needs_review";
         outEntry = { ...entry, renamedTo: null, needs_review: true };
       } else if (
         entry.renamedTo &&
@@ -319,12 +324,14 @@ async function renameFromReport(options: RunRenamerOptions): Promise<RenamerRepo
         existingEntries.has(entry.renamedTo)
       ) {
         renamedTo = entry.renamedTo;
+        noopReason = "already renamed";
         outEntry = { ...entry, renamedTo, needs_review: false };
       } else {
         const setCode = normalizeSetCode(entry.set_code ?? "");
         const cardNumber = normalizeCardNumber(entry.card_number ?? "");
 
         if (!setCode && !cardNumber) {
+          noopReason = "skipped";
           outEntry = { ...entry, renamedTo: null, needs_review: false };
         } else if (
           !entry.originalFile ||
@@ -334,14 +341,19 @@ async function renameFromReport(options: RunRenamerOptions): Promise<RenamerRepo
           !existingEntries.has(entry.originalFile)
         ) {
           needs_review = true;
+          noopReason = "missing or invalid";
           outEntry = { ...entry, renamedTo: null, needs_review: true };
         } else {
           const targetName = `${setCode}-${cardNumber}${extname(entry.originalFile)}`;
-          if (targetName !== entry.originalFile) {
-            if (claimedTargets.has(targetName)) {
-              needs_review = true;
-            } else {
-              claimedTargets.add(targetName);
+          if (targetName === entry.originalFile) {
+            noopReason = "already named";
+          } else if (claimedTargets.has(targetName)) {
+            needs_review = true;
+            noopReason = `collision: ${targetName}`;
+          } else {
+            claimedTargets.add(targetName);
+            plannedTarget = targetName;
+            if (!dryRun) {
               await fsRename(join(inputFolder, entry.originalFile), join(inputFolder, targetName));
               existingEntries.delete(entry.originalFile);
               existingEntries.add(targetName);
@@ -360,14 +372,30 @@ async function renameFromReport(options: RunRenamerOptions): Promise<RenamerRepo
 
       reportEntries.push(outEntry);
 
+      if (dryRun && !silent) {
+        if (plannedTarget) {
+          console.log(`${entry.originalFile} -> ${plannedTarget}`);
+        } else {
+          console.log(`${entry.originalFile} -> no-op (${noopReason ?? "unchanged"})`);
+        }
+      }
+
       reporter?.update(
         entry.originalFile,
         100,
-        needs_review ? "review" : renamedTo ? `-> ${renamedTo}` : "done",
+        needs_review ? "review" : plannedTarget ? `-> ${plannedTarget}` : "no-op",
       );
     }
   } finally {
     reporter?.stop();
+  }
+
+  if (dryRun) {
+    reportEntries.sort((a, b) => a.originalFile.localeCompare(b.originalFile));
+    return {
+      createdAt: inputReport.createdAt,
+      files: reportEntries,
+    };
   }
 
   return writeReport(inputFolder, reportEntries);
