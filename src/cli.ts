@@ -55,6 +55,9 @@ export async function discoverInputFiles(
     if (!entry.isFile()) {
       continue;
     }
+    if (entry.name.startsWith("_") || entry.name.startsWith(".")) {
+      continue;
+    }
     if (!isSupportedImage(entry.name)) {
       continue;
     }

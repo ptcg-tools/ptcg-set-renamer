@@ -62,6 +62,23 @@ describe("discoverInputFiles", () => {
     expect(result.skipped).toEqual([]);
   });
 
+  test("ignores image files beginning with '_' or '.' even with --scan-all", async () => {
+    const dir = await makeTempDir();
+    await writeFile(join(dir, "keep.png"), "");
+    await writeFile(join(dir, "_ignored.png"), "");
+    await writeFile(join(dir, "_M5-003.webp"), "");
+    await writeFile(join(dir, ".hidden.jpg"), "");
+    await writeFile(join(dir, ".DS_Store.webp"), "");
+
+    const defaultRun = await discoverInputFiles(dir, false);
+    expect(defaultRun.toProcess).toEqual(["keep.png"]);
+    expect(defaultRun.skipped).toEqual([]);
+
+    const scanAllRun = await discoverInputFiles(dir, true);
+    expect(scanAllRun.toProcess).toEqual(["keep.png"]);
+    expect(scanAllRun.skipped).toEqual([]);
+  });
+
   test("skips already-renamed numeric and all 8 energy-code files unless --scan-all is passed", async () => {
     const dir = await makeTempDir();
     const alreadyNamed = [
