@@ -1,13 +1,10 @@
 import { readdir } from "node:fs/promises";
 import { extname } from "node:path";
 import { parseArgs } from "node:util";
-import { ENERGY_CODES, type CliOptions } from "./types.ts";
+import { CARD_FILENAME_REGEX } from "@leesei/ptcg-set-common";
+import type { CliOptions } from "./types.ts";
 
 export const SUPPORTED_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
-
-export const ALREADY_NAMED_REGEX = new RegExp(
-  `^[A-Za-z0-9]{2,6}-(\\d{3}|${ENERGY_CODES.join("|")})\\.[^.]+$`,
-);
 
 export function parseCliArgs(argv: string[]): CliOptions {
   const { values, positionals } = parseArgs({
@@ -48,7 +45,7 @@ export function isSupportedImage(filename: string): boolean {
 }
 
 export function isAlreadyNamed(filename: string): boolean {
-  return ALREADY_NAMED_REGEX.test(filename);
+  return CARD_FILENAME_REGEX.test(filename);
 }
 
 export async function discoverInputFiles(

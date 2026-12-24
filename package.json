@@ -1,5 +1,5 @@
 {
-  "name": "ptcg-set-renamer",
+  "name": "@leesei/ptcg-set-renamer",
   "version": "1.0.0",
   "description": "",
   "type": "module",
@@ -35,10 +35,10 @@
     "typescript": "^7"
   },
   "dependencies": {
-    "cheerio": "^1.2.0",
     "cli-progress": "^3.12.0",
     "onnxruntime-node": "^1.31.1",
     "ppu-paddle-ocr": "^6.12.0",
+    "@leesei/ptcg-set-common": "file:../ptcg-set-common",
     "sharp": "^0.35.6"
   },
   "trustedDependencies": [

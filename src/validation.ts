@@ -1,15 +1,17 @@
 import {
-  ENERGY_CODES,
-  type CropBox,
-  type ExtractionResult,
-  type RawExtraction,
-} from "./types.ts";
+  ENERGY_CODE_SET,
+  isValidCardNumber,
+  isValidSetCode,
+} from "@leesei/ptcg-set-common";
+import type { CropBox, ExtractionResult, RawExtraction } from "./types.ts";
 
-export const SET_CODE_REGEX = /^[A-Za-z0-9]{2,6}$/;
-export const NUMERIC_CARD_REGEX = /^\d{3}$/;
+export {
+  ENERGY_CODE_SET,
+  isValidCardNumber,
+  isValidSetCode,
+};
+
 export const CONFIDENCE_THRESHOLD = 0.85;
-
-export const ENERGY_CODE_SET = new Set<string>(ENERGY_CODES);
 
 export function normalizeSetCode(raw: string): string {
   const cleaned = raw
@@ -44,14 +46,6 @@ export function normalizeCardNumber(raw: string): string {
     return fractionMatch[1];
   }
   return trimmed;
-}
-
-export function isValidSetCode(setCode: string): boolean {
-  return SET_CODE_REGEX.test(setCode);
-}
-
-export function isValidCardNumber(cardNumber: string): boolean {
-  return NUMERIC_CARD_REGEX.test(cardNumber) || ENERGY_CODE_SET.has(cardNumber);
 }
 
 export function finalizeExtraction(

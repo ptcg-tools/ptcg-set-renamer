@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { RENAMER_REPORT_SCHEMA_VERSION } from "@leesei/ptcg-set-common";
+import { validateRenamerReport } from "@leesei/ptcg-set-common/validators";
 import sharp from "sharp";
 import { LocalCpuOcrEngine } from "../src/extraction-engine.ts";
 import { MultiBarProgressReporter, runRenamer, type ProgressStream } from "../src/runner.ts";
@@ -64,6 +66,7 @@ describe("runRenamer (dry-run & normalization)", () => {
     const diskReport = JSON.parse(await readFile(reportPath, "utf8")) as RenamerReport;
 
     expect(diskReport).toEqual(report);
+    expect(validateRenamerReport(diskReport)).toBe(true);
     expect(Number.isNaN(Date.parse(report.createdAt))).toBe(false);
     expect(report.files).toHaveLength(3);
 
@@ -180,6 +183,7 @@ describe("runRenamer (--rename from renamer-report.json)", () => {
     await writeFile(join(dir, "d_badnum.png"), "dummy-d");
 
     const seedReport: RenamerReport = {
+      version: RENAMER_REPORT_SCHEMA_VERSION,
       createdAt: "2026-12-20T00:00:00.000Z",
       files: [
         {
@@ -280,6 +284,7 @@ describe("runRenamer (--rename from renamer-report.json)", () => {
 
     const diskReport = JSON.parse(await readFile(join(dir, "renamer-report.json"), "utf8")) as RenamerReport;
     expect(diskReport).toEqual(report);
+    expect(validateRenamerReport(diskReport)).toBe(true);
   });
 
   test("flags missing source files and path-traversal names, and is idempotent on re-run", async () => {
@@ -287,6 +292,7 @@ describe("runRenamer (--rename from renamer-report.json)", () => {
     await writeFile(join(dir, "ok.webp"), "dummy");
 
     const seedReport: RenamerReport = {
+      version: RENAMER_REPORT_SCHEMA_VERSION,
       createdAt: "2026-12-20T00:00:00.000Z",
       files: [
         {
@@ -346,6 +352,7 @@ describe("runRenamer (--rename from renamer-report.json)", () => {
     await writeFile(join(dir, "hit_existing.webp"), "dummy-hit");
 
     const seedReport: RenamerReport = {
+      version: RENAMER_REPORT_SCHEMA_VERSION,
       createdAt: "2026-12-20T00:00:00.000Z",
       files: [
         {

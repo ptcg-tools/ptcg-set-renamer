@@ -1,22 +1,10 @@
-export interface CropBox {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+export {
+  type CropBox,
+  type FileReportEntry,
+  type RenamerReport,
+} from "@leesei/ptcg-set-common";
 
-export const ENERGY_CODES = [
-  "GRA",
-  "FIR",
-  "WAT",
-  "LIG",
-  "PSY",
-  "FIG",
-  "DAR",
-  "MET",
-] as const;
-
-export type EnergyCode = (typeof ENERGY_CODES)[number];
+import type { CropBox } from "@leesei/ptcg-set-common";
 
 export type ExtractionStage = "primary" | "fallback";
 
@@ -25,22 +13,6 @@ export interface CliOptions {
   rename: boolean;
   dryRun: boolean;
   scanAll: boolean;
-}
-
-export interface FileReportEntry {
-  originalFile: string;
-  renamedTo: string | null;
-  set_code: string;
-  card_number: string;
-  crop_box: CropBox;
-  rotation_deg: number;
-  confidence: number;
-  needs_review: boolean;
-}
-
-export interface RenamerReport {
-  createdAt: string;
-  files: FileReportEntry[];
 }
 
 export interface PreparedCrop {
