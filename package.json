@@ -1,7 +1,7 @@
 {
   "name": "@leesei/ptcg-set-renamer",
   "version": "1.0.0",
-  "description": "",
+  "description": "Scan Pokemon TCG card images to extract set codes and card numbers, and safely rename files.",
   "type": "module",
   "bin": {
     "ptcg-set-renamer": "dist/ptcg-set-renamer.js"
@@ -38,10 +38,13 @@
     "cli-progress": "^3.12.0",
     "onnxruntime-node": "^1.31.1",
     "ppu-paddle-ocr": "^6.12.0",
-    "@leesei/ptcg-set-common": "file:../ptcg-set-common",
+    "@leesei/ptcg-set-common": "^1.0.0",
     "sharp": "^0.35.6"
   },
   "trustedDependencies": [
     "onnxruntime-node"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

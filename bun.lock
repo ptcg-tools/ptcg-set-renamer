@@ -5,7 +5,7 @@
     "": {
       "name": "ptcg-set-renamer",
       "dependencies": {
-        "@leesei/ptcg-set-common": "file:../ptcg-set-common",
+        "@leesei/ptcg-set-common": "^1.0.0",
         "cli-progress": "^3.12.0",
         "onnxruntime-node": "^1.31.1",
         "ppu-paddle-ocr": "^6.12.0",
@@ -80,7 +80,7 @@
 
     "@img/sharp-win32-x64": ["@img/sharp-win32-x64@0.35.6", "", { "os": "win32", "cpu": "x64" }, "sha512-EUgDbmorr4LYwGXHxhioVad3HkCu3kFVuuDzIQqEKrk6XwOCxXEIgqQchMdZpzfb1rnWLa/jDlC2ZLU5hz6zNQ=="],
 
-    "@leesei/ptcg-set-common": ["@leesei/ptcg-set-common@file:../ptcg-set-common", { "dependencies": { "ajv": "^8.17.1", "ajv-formats": "^3.0.1" } }],
+    "@leesei/ptcg-set-common": ["@leesei/ptcg-set-common@1.0.0", "", { "dependencies": { "ajv": "^8.17.1", "ajv-formats": "^3.0.1" } }, "sha512-tA0+mXAiraMI7BafgrL3c2aAJ3uXWeMCn4fdJ7WtfhRNMwsOTy7zqiG81UIyqTZCgE6vgp7ijXwMfOwDAzLWTQ=="],
 
     "@napi-rs/canvas": ["@napi-rs/canvas@1.2.1", "", { "optionalDependencies": { "@napi-rs/canvas-android-arm64": "1.2.1", "@napi-rs/canvas-darwin-arm64": "1.2.1", "@napi-rs/canvas-darwin-x64": "1.2.1", "@napi-rs/canvas-linux-arm-gnueabihf": "1.2.1", "@napi-rs/canvas-linux-arm64-gnu": "1.2.1", "@napi-rs/canvas-linux-arm64-musl": "1.2.1", "@napi-rs/canvas-linux-riscv64-gnu": "1.2.1", "@napi-rs/canvas-linux-x64-gnu": "1.2.1", "@napi-rs/canvas-linux-x64-musl": "1.2.1", "@napi-rs/canvas-win32-arm64-msvc": "1.2.1", "@napi-rs/canvas-win32-x64-msvc": "1.2.1" } }, "sha512-dTFJYKi4eE9Yr9FlLi7hN/Q+15VVmpnA1HrKkTzGQuWiVw5MWBL2reLXAaXUMENmzKxtlqYCtCp1NIeQqx+uEA=="],
 

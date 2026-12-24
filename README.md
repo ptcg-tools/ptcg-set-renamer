@@ -1,33 +1,39 @@
-# ptcg-set-renamer
+# @leesei/ptcg-set-renamer
 
-A Bun (TypeScript) CLI that scans a folder of uncropped Pokémon TCG card images on CPU, anchors on the dark/black rounded `set_code` box, extracts `set_code` and `card_number`, writes `renamer-report.json`, and optionally renames files safely.
+Scan uncropped Pokémon TCG card images on CPU, anchor on the dark/black rounded `set_code` box, extract `set_code` and `card_number`, write `renamer-report.json`, and optionally rename files safely.
+
+## Installation
+
+Install globally from npm:
+
+```sh
+npm install -g @leesei/ptcg-set-renamer
+```
+
+Or run it without installing:
+
+```sh
+npx @leesei/ptcg-set-renamer <inputFolder> [--scan-all]
+npx @leesei/ptcg-set-renamer <inputFolder> --rename [--dry-run]
+```
 
 ## Usage
 
-Install dependencies:
-
-```bash
-bun install
+```text
+ptcg-set-renamer <inputFolder> [--scan-all]
+ptcg-set-renamer <inputFolder> --rename [--dry-run]
 ```
 
 Run step 1 — scan images and generate `<inputFolder>/renamer-report.json` (does not rename files):
 
-```bash
-bun ptcg-set-renamer.ts <inputFolder> [--scan-all]
+```sh
+ptcg-set-renamer <inputFolder> [--scan-all]
 ```
 
 Run step 2 — preview or rename verified files directly from `<inputFolder>/renamer-report.json` (no image processing or OCR; errors if `renamer-report.json` is missing):
 
-```bash
-bun ptcg-set-renamer.ts <inputFolder> --rename [--dry-run]
-```
-
-Development commands:
-
-```bash
-bun run typecheck   # TypeScript typecheck (tsc --noEmit)
-bun test            # Run CLI and end-to-end runner tests
-bun run build       # Bundle to dist/ptcg-set-renamer.js
+```sh
+ptcg-set-renamer <inputFolder> --rename [--dry-run]
 ```
 
 ### Arguments & File Filtering
@@ -52,7 +58,7 @@ By default, extraction runs **locally on CPU** using ONNX Runtime (`ppu-paddle-o
 
 To pre-warm the cache (e.g., before running offline) or clear it:
 
-```bash
+```sh
 bunx ppu-paddle-ocr download-models --model v6-small  # pre-warm only the active model
 bunx ppu-paddle-ocr clear-cache                     # delete all cached models
 ```
@@ -73,6 +79,7 @@ Each run writes `<inputFolder>/renamer-report.json`:
 
 ```json
 {
+  "version": 1,
   "createdAt": "2026-12-20T12:00:00.000Z",
   "files": [
     {
@@ -129,11 +136,28 @@ Cards are not assumed to keep footer labels in the bottom-left corner or upright
 | File | Role |
 | --- | --- |
 | [ptcg-set-renamer.ts](ptcg-set-renamer.ts) | CLI entrypoint; parses `process.argv` via `parseCliArgs` and invokes `runRenamer` |
-| [src/types.ts](src/types.ts) | Shared domain types and constants (`CropBox`, `ENERGY_CODES`, `ExtractionStage`, `PreparedCrop`, `RawExtraction`, `ExtractionEngine`, `FileReportEntry`, `RenamerReport`, `RunRenamerOptions`) |
-| [src/cli.ts](src/cli.ts) | `parseCliArgs`, supported extension check, `ALREADY_NAMED_REGEX` (derived from `ENERGY_CODES`), and non-recursive `discoverInputFiles` |
-| [src/validation.ts](src/validation.ts) | `normalizeSetCode`, `normalizeCardNumber`, `SET_CODE_REGEX`, `NUMERIC_CARD_REGEX`, `ENERGY_CODE_SET`, `CONFIDENCE_THRESHOLD` (`0.85`), and `finalizeExtraction` |
+| [src/types.ts](src/types.ts) | Local domain types (`ExtractionStage`, `CliOptions`, `PreparedCrop`, `RawExtraction`, `ExtractionEngine`, `ProgressReporter`, `RunRenamerOptions`) and re-exports from `@leesei/ptcg-set-common` (`CropBox`, `FileReportEntry`, `RenamerReport`) |
+| [src/cli.ts](src/cli.ts) | `parseCliArgs`, supported extension check, `isAlreadyNamed` (via `CARD_FILENAME_REGEX` from `@leesei/ptcg-set-common`), and non-recursive `discoverInputFiles` |
+| [src/validation.ts](src/validation.ts) | `normalizeSetCode`, `normalizeCardNumber`, `CONFIDENCE_THRESHOLD` (`0.85`), `finalizeExtraction`, and re-exports from `@leesei/ptcg-set-common` (`ENERGY_CODE_SET`, `isValidSetCode`, `isValidCardNumber`) |
 | [src/image-pipeline.ts](src/image-pipeline.ts) | `detectDarkBoxAnchors`, `Bun.Image` + `sharp` cropping/upscaling/rotation helpers, coordinate remapping, and two-stage `extractCardFields` |
 | [src/extraction-engine.ts](src/extraction-engine.ts) | `LocalCpuOcrEngine` (PaddleOCR ONNX + anchor-guided lexical parsing and sub-crop retries), `OpenAiCompatibleVlmEngine`, and `createDefaultExtractionEngine` factory |
-| [src/runner.ts](src/runner.ts) | `runRenamer` orchestrator: bounded concurrency pool, `cli-progress` `MultiBar` reporter, collision-safe `--rename`, and `renamer-report.json` writer |
+| [src/runner.ts](src/runner.ts) | `runRenamer` orchestrator: bounded concurrency pool, `cli-progress` `MultiBar` reporter, collision-safe `--rename`, Ajv validation via `@leesei/ptcg-set-common/validators`, and `renamer-report.json` writer |
 | [tests/cli.test.ts](tests/cli.test.ts) | Unit tests for `parseCliArgs`, extension filtering, already-named skipping (numeric + all 8 energy codes), and `--scan-all` |
-| [tests/runner.test.ts](tests/runner.test.ts) | Integration tests for `runRenamer`: dry-run report schema, normalization, `--rename` gating, collision safety, bounded concurrency, skipped files, rotation/non-corner fallback, and real local CPU OCR on temp copies of `prompt/testset` |
+| [tests/runner.test.ts](tests/runner.test.ts) | Integration tests for `runRenamer`: dry-run report schema (validated with Ajv), normalization, `--rename` gating, collision safety, bounded concurrency, skipped files, rotation/non-corner fallback, and real local CPU OCR on temp copies of `prompt/testset` |
+
+## Development
+
+Requires [Bun](https://bun.sh/).
+
+```sh
+bun install
+bun run typecheck
+bun test
+bun run build
+```
+
+The entry point is `ptcg-set-renamer.ts`; modules live in `src/`, tests in `tests/`, and the publishable CLI is built to `dist/ptcg-set-renamer.js` for Node.js ≥ 20.18.1.
+
+## License
+
+MIT
