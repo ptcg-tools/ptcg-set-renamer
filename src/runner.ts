@@ -276,97 +276,79 @@ async function renameFromReport(options: RunRenamerOptions): Promise<RenamerRepo
   const inputReport = parsed;
   const existingEntries = new Set<string>(await readdir(inputFolder));
   const claimedTargets = new Set<string>(existingEntries);
-  const reporter: ProgressReporter | undefined =
-    options.progressReporter ??
-    (!dryRun && !silent && inputReport.files.length > 0
-      ? new MultiBarProgressReporter({ concurrency: 1 })
-      : undefined);
-
   const reportEntries: FileReportEntry[] = [];
 
-  try {
-    reporter?.start(inputReport.files.map((f) => f.originalFile));
+  for (const entry of inputReport.files) {
+    let needs_review = Boolean(entry.needs_review);
+    let renamedTo: string | null = null;
+    let plannedTarget: string | null = null;
+    let noopReason: string | null = null;
+    let outEntry: FileReportEntry;
 
-    for (const entry of inputReport.files) {
-      let needs_review = Boolean(entry.needs_review);
-      let renamedTo: string | null = null;
-      let plannedTarget: string | null = null;
-      let noopReason: string | null = null;
-      let outEntry: FileReportEntry;
+    if (needs_review) {
+      noopReason = "needs_review";
+      outEntry = { ...entry, renamedTo: null, needs_review: true };
+    } else if (
+      entry.renamedTo &&
+      !existingEntries.has(entry.originalFile) &&
+      existingEntries.has(entry.renamedTo)
+    ) {
+      renamedTo = entry.renamedTo;
+      noopReason = "already renamed";
+      outEntry = { ...entry, renamedTo, needs_review: false };
+    } else {
+      const setCode = normalizeSetCode(entry.set_code ?? "");
+      const cardNumber = normalizeCardNumber(entry.card_number ?? "");
 
-      if (needs_review) {
-        noopReason = "needs_review";
-        outEntry = { ...entry, renamedTo: null, needs_review: true };
+      if (!setCode && !cardNumber) {
+        noopReason = "skipped";
+        outEntry = { ...entry, renamedTo: null, needs_review: false };
       } else if (
-        entry.renamedTo &&
-        !existingEntries.has(entry.originalFile) &&
-        existingEntries.has(entry.renamedTo)
+        !entry.originalFile ||
+        basename(entry.originalFile) !== entry.originalFile ||
+        !isValidSetCode(setCode) ||
+        !isValidCardNumber(cardNumber) ||
+        !existingEntries.has(entry.originalFile)
       ) {
-        renamedTo = entry.renamedTo;
-        noopReason = "already renamed";
-        outEntry = { ...entry, renamedTo, needs_review: false };
+        needs_review = true;
+        noopReason = "missing or invalid";
+        outEntry = { ...entry, renamedTo: null, needs_review: true };
       } else {
-        const setCode = normalizeSetCode(entry.set_code ?? "");
-        const cardNumber = normalizeCardNumber(entry.card_number ?? "");
-
-        if (!setCode && !cardNumber) {
-          noopReason = "skipped";
-          outEntry = { ...entry, renamedTo: null, needs_review: false };
-        } else if (
-          !entry.originalFile ||
-          basename(entry.originalFile) !== entry.originalFile ||
-          !isValidSetCode(setCode) ||
-          !isValidCardNumber(cardNumber) ||
-          !existingEntries.has(entry.originalFile)
-        ) {
+        const targetName = `${setCode}-${cardNumber}${extname(entry.originalFile)}`;
+        if (targetName === entry.originalFile) {
+          noopReason = "already named";
+        } else if (claimedTargets.has(targetName)) {
           needs_review = true;
-          noopReason = "missing or invalid";
-          outEntry = { ...entry, renamedTo: null, needs_review: true };
+          noopReason = `collision: ${targetName}`;
         } else {
-          const targetName = `${setCode}-${cardNumber}${extname(entry.originalFile)}`;
-          if (targetName === entry.originalFile) {
-            noopReason = "already named";
-          } else if (claimedTargets.has(targetName)) {
-            needs_review = true;
-            noopReason = `collision: ${targetName}`;
-          } else {
-            claimedTargets.add(targetName);
-            plannedTarget = targetName;
-            if (!dryRun) {
-              await fsRename(join(inputFolder, entry.originalFile), join(inputFolder, targetName));
-              existingEntries.delete(entry.originalFile);
-              existingEntries.add(targetName);
-              renamedTo = targetName;
-            }
+          claimedTargets.add(targetName);
+          plannedTarget = targetName;
+          if (!dryRun) {
+            await fsRename(join(inputFolder, entry.originalFile), join(inputFolder, targetName));
+            existingEntries.delete(entry.originalFile);
+            existingEntries.add(targetName);
+            renamedTo = targetName;
           }
-          outEntry = {
-            ...entry,
-            set_code: setCode,
-            card_number: cardNumber,
-            renamedTo,
-            needs_review,
-          };
         }
+        outEntry = {
+          ...entry,
+          set_code: setCode,
+          card_number: cardNumber,
+          renamedTo,
+          needs_review,
+        };
       }
-
-      reportEntries.push(outEntry);
-
-      if (dryRun && !silent) {
-        if (plannedTarget) {
-          console.log(`${entry.originalFile} -> ${plannedTarget}`);
-        } else {
-          console.log(`${entry.originalFile} -> no-op (${noopReason ?? "unchanged"})`);
-        }
-      }
-
-      reporter?.update(
-        entry.originalFile,
-        100,
-        needs_review ? "review" : plannedTarget ? `-> ${plannedTarget}` : "no-op",
-      );
     }
-  } finally {
-    reporter?.stop();
+
+    reportEntries.push(outEntry);
+
+    if (dryRun && !silent) {
+      if (plannedTarget) {
+        console.log(`${entry.originalFile} -> ${plannedTarget}`);
+      } else {
+        console.log(`${entry.originalFile} -> no-op (${noopReason ?? "unchanged"})`);
+      }
+    }
   }
 
   if (dryRun) {
